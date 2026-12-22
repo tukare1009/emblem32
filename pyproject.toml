@@ -1,0 +1,88 @@
+[project]
+name = "emblem32"
+version = "0.1.0"
+description = "Rebuild an image as at most 32 emblem-editor shapes, with a layer-by-layer guide for copying it by hand."
+readme = "README.md"
+requires-python = ">=3.12"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Tucker Teale" }]
+keywords = ["image-approximation", "differentiable-rendering", "signed-distance-field", "evolutionary-search", "pytorch"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Multimedia :: Graphics",
+    "Typing :: Typed",
+]
+dependencies = [
+    "numpy>=2.0",
+    "pillow>=11.0",
+    # 5.x moved the face detector out of the main package.
+    "opencv-python-headless>=4.10,<5",
+]
+
+[project.optional-dependencies]
+torch = ["torch>=2.6", "scipy>=1.13"]
+models = ["emblem32[torch]", "torchvision>=0.21", "transformers>=4.50"]
+
+[project.scripts]
+emblem32 = "emblem32.cli:main"
+
+[project.urls]
+Source = "https://github.com/tukare1009/emblem32"
+
+[dependency-groups]
+dev = [
+    "mypy>=1.11",
+    "pytest>=8",
+    "pytest-cov>=5",
+    "ruff>=0.6",
+    "scipy-stubs>=1.14",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/emblem32"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "tests", "examples/make_images.py"]
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+torchvision = { index = "pytorch-cpu" }
+
+# The locked environment is for development and CI. For a GPU, install the build
+# of PyTorch that fits it; see the README.
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+filterwarnings = ["error::RuntimeWarning"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.mypy]
+strict = true
+files = ["src", "examples", "tests"]
+
+[[tool.mypy.overrides]]
+module = ["transformers.*"]
+ignore_missing_imports = true
+
+[tool.coverage.run]
+branch = true
+source = ["src/emblem32"]
