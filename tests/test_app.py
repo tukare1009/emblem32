@@ -1,0 +1,338 @@
+"""The app: its folder of emblems, its builds, and who it answers."""
+
+import json
+import threading
+from collections.abc import Iterator
+from dataclasses import dataclass
+from http.client import HTTPConnection
+from http.server import ThreadingHTTPServer
+from io import BytesIO
+from pathlib import Path
+from typing import Any
+
+import cv2
+import numpy as np
+import pytest
+from PIL import Image
+
+from emblem32 import app as package
+from emblem32 import cli
+from emblem32.app import jobs, server
+from emblem32.app.store import BadRequest, Store, read_picture
+
+MINE = {"X-Emblem32": "1"}
+
+
+def png(image: Image.Image) -> bytes:
+    out = BytesIO()
+    image.save(out, "PNG")
+    return out.getvalue()
+
+
+@dataclass
+class Client:
+    port: int
+    app: server.App
+    host: str = "127.0.0.1"
+
+    def ask(
+        self,
+        method: str,
+        path: str,
+        body: Any = None,
+        headers: dict[str, str] | None = None,
+    ) -> tuple[int, dict[str, str], bytes]:
+        line = HTTPConnection(self.host, self.port, timeout=60)
+        data = body if isinstance(body, bytes) or body is None else json.dumps(body).encode()
+        line.request(method, path, data, MINE if headers is None else headers)
+        reply = line.getresponse()
+        out = reply.status, dict(reply.getheaders()), reply.read()
+        line.close()
+        return out
+
+    def json(self, method: str, path: str, body: Any = None, want: int = 200) -> Any:
+        status, _, data = self.ask(method, path, body)
+        assert status == want, data
+        return json.loads(data)
+
+    def built(self, picture: bytes) -> str:
+        """The id of an emblem with one small finished version."""
+        key = str(self.json("POST", "/api/emblems", picture, 201)["id"])
+        asked = {"effort": "quick", "layers": 6}
+        job = self.json("POST", f"/api/emblems/{key}/build", asked, 202)["job"]
+        _, _, news = self.ask("GET", f"/api/jobs/{job}")
+        last = json.loads(news.decode().strip().rsplit("data: ", 1)[1])
+        assert last["state"] == "finished", last
+        return key
+
+
+@pytest.fixture(autouse=True)
+def alone(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("EMBLEM32_CACHE", str(tmp_path / "cache"))
+    monkeypatch.setattr(jobs, "warm_up", lambda: None)
+
+
+@pytest.fixture
+def client(tmp_path: Path) -> Iterator[Client]:
+    app = server.App(tmp_path / "emblems", 0)
+    web = ThreadingHTTPServer(("127.0.0.1", 0), server.handler_for(app))
+    web.daemon_threads = True
+    threading.Thread(target=web.serve_forever, daemon=True).start()
+    yield Client(web.server_address[1], app)
+    app.phone.close()
+    web.shutdown()
+    web.server_close()
+
+
+# Pictures and folders
+
+
+def test_pictures_come_in_upright_on_white_and_not_too_large(scene: Image.Image) -> None:
+    clear = Image.new("RGBA", (100, 80), (0, 0, 0, 0))
+    assert read_picture(png(clear)).getpixel((5, 5)) == (255, 255, 255)
+    assert max(read_picture(png(scene.resize((3000, 1500)))).size) == 2400
+    for bad in (b"not a picture", png(Image.new("RGB", (10, 10)))):
+        with pytest.raises(BadRequest):
+            read_picture(bad)
+
+
+def test_names_that_are_not_ours_never_reach_the_disk(tmp_path: Path) -> None:
+    store = Store(tmp_path / "in")
+    (tmp_path / "emblem.json").write_text("{}", encoding="utf-8")
+    for key in ("..", "../..", "0123456789ab", ""):
+        with pytest.raises(KeyError):
+            store.folder(key)
+
+
+def test_a_damaged_folder_does_not_hide_the_others(tmp_path: Path, scene: Image.Image) -> None:
+    store = Store(tmp_path)
+    good = store.add(png(scene), "good.png")
+    broken = tmp_path / "ffffffffffff"
+    broken.mkdir()
+    (broken / "emblem.json").write_text("{", encoding="utf-8")
+    assert [e["name"] for e in store.all()] == ["good"]
+    assert store.rename(good["id"], "  ")["name"] == "good"
+
+
+# From picture to guide
+
+
+def test_a_picture_becomes_an_emblem_with_a_guide(client: Client, scene: Image.Image) -> None:
+    key = client.built(png(scene))
+    entry = client.json("GET", f"/api/emblems/{key}")
+    version = entry["versions"][0]
+    assert 2 <= len(version["layers"]) <= 6
+    assert len(version["steps"]) == len(version["layers"])
+    assert entry["job"] is None
+
+    done = client.json("PUT", f"/api/emblems/{key}/1", {"done": [2, 1, 1]})
+    assert done["done"] == [1, 2]
+    state = client.json("GET", "/api/state")
+    assert state["emblems"][0]["done"] == 2
+
+    for form, kind in {
+        "png": "image/png",
+        "svg": "image/svg+xml",
+        "txt": "text/plain",
+        "html": "text/html",
+    }.items():
+        status, headers, data = client.ask("GET", f"/api/emblems/{key}/1.{form}")
+        assert status == 200 and headers["Content-Type"].startswith(kind) and data
+
+
+def test_a_change_is_kept_beside_the_original(client: Client, scene: Image.Image) -> None:
+    key = client.built(png(scene))
+    layers = client.json("GET", f"/api/emblems/{key}")["versions"][0]["layers"]
+    changed = client.json("POST", f"/api/emblems/{key}/1", {"layers": layers[:-1]}, 201)
+    assert changed["number"] == 2 and changed["from"] == 1
+
+    strange = [
+        [],
+        [{**layers[0], "shape": "nothing"}],
+        [{**layers[0], "color": [1, 2]}],
+        [{**layers[0], "color": [1, 2, "3"]}],
+        [{**layers[0], "cx": '"/><script>'}],
+        [{**layers[0], "opacity": 0.5}],
+        [{"shape": "square-full"}],
+        layers * 20,
+    ]
+    for wrong in strange:
+        client.json("POST", f"/api/emblems/{key}/1", {"layers": wrong}, 400)
+
+    left = client.json("DELETE", f"/api/emblems/{key}/1")
+    assert [v["number"] for v in left["versions"]] == [2]
+    assert client.json("PUT", f"/api/emblems/{key}", {"name": "mine"})["name"] == "mine"
+    client.json("DELETE", f"/api/emblems/{key}")
+    client.json("GET", f"/api/emblems/{key}", want=404)
+
+
+def test_a_build_can_be_stopped(
+    client: Client, scene: Image.Image, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    begun, go = threading.Event(), threading.Event()
+
+    def slow(picture: object, settings: object, on_step: Any) -> None:
+        on_step(0.1, [])
+        begun.set()
+        go.wait(20)
+        on_step(0.2, [])
+
+    monkeypatch.setattr(jobs, "draw_emblem", slow)
+    key = client.json("POST", "/api/emblems", png(scene), 201)["id"]
+    first = client.json("POST", f"/api/emblems/{key}/build", {}, 202)["job"]
+    second = client.json("POST", f"/api/emblems/{key}/build", {}, 202)["job"]
+    assert begun.wait(20)
+    assert set(client.json("GET", "/api/state")["building"]) == {first, second}
+    for job in (first, second):
+        client.json("DELETE", f"/api/jobs/{job}")
+    go.set()
+    for job in (first, second):
+        assert b'"stopped"' in client.ask("GET", f"/api/jobs/{job}")[2]
+    assert client.json("GET", f"/api/emblems/{key}")["versions"] == []
+
+
+def test_a_build_that_fails_says_why(
+    client: Client, scene: Image.Image, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(*args: object) -> None:
+        raise RuntimeError("out of paint")
+
+    monkeypatch.setattr(jobs, "draw_emblem", broken)
+    key = client.json("POST", "/api/emblems", png(scene), 201)["id"]
+    job = client.json("POST", f"/api/emblems/{key}/build", {}, 202)["job"]
+    assert b"out of paint" in client.ask("GET", f"/api/jobs/{job}")[2]
+
+
+def test_requests_that_make_no_sense_are_explained(client: Client, scene: Image.Image) -> None:
+    key = client.json("POST", "/api/emblems", png(scene), 201)["id"]
+    senseless: tuple[Any, ...] = (
+        {"layers": 99},
+        {"layers": "many"},
+        {"kind": "statue"},
+        {"spots": [{"x": 2, "y": 0}]},
+        {"spots": [{}] * 13},
+        {"box": [0, 1]},
+        {"crop": {"side": 7}},
+        {"crop": {"left": "a"}},
+        [1],
+    )
+    for asked in senseless:
+        assert client.json("POST", f"/api/emblems/{key}/build", asked, 400)["error"]
+    assert client.json("POST", f"/api/emblems/{key}/build", b"{", 400)["error"]
+    client.json("POST", "/api/emblems", b"no picture", 400)
+    client.json("GET", "/api/nothing", want=404)
+    client.json("GET", "/../store.py", want=404)
+    client.json("PUT", f"/api/emblems/{key}/1", {"done": []}, 404)
+    huge = client.ask("POST", "/api/emblems", None, {**MINE, "Content-Length": str(2**30)})
+    assert huge[0] == 400
+
+
+def test_the_crop_is_a_square_window() -> None:
+    picture = Image.new("RGB", (400, 200), "red")
+    picture.paste("blue", (200, 0, 400, 200))
+    right = server.cropped(picture, {"left": 1, "top": 0, "side": 1})
+    assert right.size == (768, 768)
+    assert right.getpixel((400, 400)) == (0, 0, 255)
+
+
+# Who may ask
+
+
+def test_only_this_app_on_this_computer_is_answered(client: Client) -> None:
+    assert client.ask("GET", "/api/state", headers={"Host": "evil.example"})[0] == 403
+    assert client.ask("DELETE", "/api/phone", headers={})[0] == 403
+    status, headers, body = client.ask("GET", "/")
+    assert status == 200 and b"<script" in body
+    policy = headers["Content-Security-Policy"]
+    assert "default-src 'none'" in policy and "http" not in policy
+    assert client.ask("HEAD", "/app.js")[2] == b""
+
+
+def test_the_page_asks_nothing_of_other_computers() -> None:
+    static = Path(package.__file__).parent / "static"
+    for file in static.iterdir():
+        if file.suffix in {".html", ".js", ".css"}:
+            written = file.read_text(encoding="utf-8").replace("http://www.w3.org/2000/svg", "")
+            assert "http:" not in written and "https:" not in written, file.name
+
+
+def test_a_phone_is_let_in_with_the_key_only(
+    client: Client, monkeypatch: pytest.MonkeyPatch, scene: Image.Image
+) -> None:
+    # Another loopback address stands in for the home network.
+    monkeypatch.setattr(server, "home_address", lambda: "127.0.0.2")
+    key = client.json("POST", "/api/emblems", png(scene), 201)["id"]
+    try:
+        opened = client.json("POST", "/api/phone", {"emblem": key})
+    except AssertionError:
+        pytest.skip("this system has one loopback address")
+    door = client.app.phone._server
+    assert door is not None
+    phone = Client(door.server_address[1], client.app, "127.0.0.2")
+    secret = client.app.phone.key
+    assert f"?key={secret}" in opened["phone"] and opened["phone"].endswith(f"#/{key}/guide")
+
+    code = np.array([[int(v) for v in row] for row in opened["code"]], np.uint8)
+    paper = np.pad(255 - code * 255, 4, constant_values=255)
+    found = {
+        cv2.QRCodeDetector().detectAndDecode(np.kron(paper, np.ones((k, k), np.uint8)))[0]
+        for k in (3, 4, 5, 6, 7)  # OpenCV's reader misses some sizes
+    }
+    assert opened["phone"] in found
+
+    assert phone.ask("GET", "/api/state")[0] == 403
+    assert phone.ask("GET", "/?key=wrong")[0] == 403
+    status, headers, _ = phone.ask("GET", f"/?key={secret}")
+    assert status == 200 and "HttpOnly" in headers["Set-Cookie"]
+    cookie = headers["Set-Cookie"].split(";")[0]
+    assert phone.ask("GET", "/api/state", headers={"Cookie": cookie})[0] == 200
+
+    assert client.json("DELETE", "/api/phone") == {"phone": ""}
+    with pytest.raises(OSError):
+        phone.ask("GET", "/api/state", headers={"Cookie": cookie})
+
+
+def test_without_a_network_the_phone_door_stays_shut(
+    client: Client, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(server, "home_address", lambda: None)
+    assert "network" in client.json("POST", "/api/phone", {}, 400)["error"]
+
+
+def test_the_subject_finder_is_fetched_only_when_asked(
+    client: Client, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert client.json("GET", "/api/state")["finder"] is False
+    monkeypatch.setattr(server, "fetch_model", lambda: None)
+    assert client.json("POST", "/api/finder")["finder"] is True
+
+    def offline() -> None:
+        raise OSError("no network")
+
+    monkeypatch.setattr(server, "fetch_model", offline)
+    assert "no network" in client.json("POST", "/api/finder", want=400)["error"]
+
+
+# Starting it
+
+
+def test_the_app_starts_from_the_command_line(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def interrupted(self: ThreadingHTTPServer) -> None:
+        raise KeyboardInterrupt
+
+    opened: list[str] = []
+    monkeypatch.setattr(ThreadingHTTPServer, "serve_forever", interrupted)
+    monkeypatch.setattr("webbrowser.open", opened.append)
+    assert cli.main(["app", "--folder", str(tmp_path / "emblems"), "--port", "0"]) == 0
+    assert opened and opened[0].startswith("http://127.0.0.1:")
+    assert opened[0] in capsys.readouterr().out
+
+
+def test_a_taken_port_is_explained(
+    client: Client, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    asked = ["app", "--folder", str(tmp_path), "--port", str(client.port), "--no-browser"]
+    assert cli.main(asked) == 1
+    assert "--port" in capsys.readouterr().err

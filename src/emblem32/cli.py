@@ -1,4 +1,4 @@
-"""Command line: `emblem32 IMAGE [-o DIR] [options]`."""
+"""Command line: `emblem32 app`, or `emblem32 IMAGE [-o DIR] [options]`."""
 
 import argparse
 import sys
@@ -58,7 +58,7 @@ def parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="emblem32",
         description=f"Rebuild an image as at most {MAX_LAYERS} emblem-editor shapes, "
-        "with a guide for placing each one.",
+        "with a guide for placing each one. `emblem32 app` opens the app instead.",
         formatter_class=_Formatter,
     )
     config, options = SearchConfig(), Options()
@@ -222,6 +222,27 @@ def parser() -> argparse.ArgumentParser:
     return p
 
 
+def _open_app(argv: list[str]) -> int:
+    p = argparse.ArgumentParser(
+        prog="emblem32 app",
+        description="Open the app in a browser. It listens on this computer only.",
+        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+    )
+    p.add_argument("--port", type=int, default=8732)
+    home = Path.home() / ".emblem32"
+    p.add_argument("--folder", type=Path, default=home, help="where emblems are kept")
+    p.add_argument("--no-browser", action="store_true", help="only print the address")
+    args = p.parse_args(argv)
+    from .app import serve
+
+    try:
+        serve(args.folder, args.port, open_browser=not args.no_browser)
+    except OSError as error:
+        print(f"emblem32: {error}. Is it already running? Try --port.", file=sys.stderr)
+        return 1
+    return 0
+
+
 FLAT_ONLY = ("effort", "detail", "kind", "halves", "subject", "fetch_finder")
 SHARED = ("image", "outdir", "engine", "seed", "layers", "colors", "focus")
 
@@ -275,6 +296,9 @@ def _draw_flat(args: argparse.Namespace, outdir: Path) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["app"]:
+        return _open_app(argv[1:])
     p = parser()
     args = p.parse_args(argv)
     _check_flags(p, args)
