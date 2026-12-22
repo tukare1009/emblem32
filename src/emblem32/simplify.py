@@ -14,6 +14,7 @@ from PIL import Image, ImageFilter, ImageOps
 from .arrays import Array, to_array
 
 SIZE = 512
+LONGEST = 2400  # larger pictures are scaled down to this first
 FLAT_SHARE = 0.65  # share of pixels without a gradient that makes an image "flat"
 
 
@@ -39,17 +40,35 @@ def normalize(image: Image.Image) -> Image.Image:
     return image.convert("RGB")
 
 
-def square(image: Image.Image) -> Image.Image:
-    """The image cropped square and scaled to 512 x 512.
+def window(w: int, h: int) -> tuple[int, int, int]:
+    """The left, top and side of the square to keep of a picture this wide and high.
 
-    Tall images keep the part near the top, where a portrait's face usually is.
+    Tall pictures keep the part near the top, where a portrait's face usually is.
     """
-    w, h = image.size
     side = min(w, h)
-    left = (w - side) // 2
-    top = int(0.03 * h) if h > w * 1.15 else (h - side) // 2
-    cropped = image.crop((left, top, left + side, top + side))
-    return cropped.resize((SIZE, SIZE), Image.Resampling.LANCZOS)
+    return (w - side) // 2, int(0.03 * h) if h > w * 1.15 else (h - side) // 2, side
+
+
+def square(image: Image.Image) -> Image.Image:
+    """The image cropped square and scaled to 512 x 512."""
+    left, top, side = window(*image.size)
+    return cut(image, left, top, side)
+
+
+def cut(image: Image.Image, left: int, top: int, side: int) -> Image.Image:
+    """A square window of the image, scaled to 512 x 512."""
+    return image.crop((left, top, left + side, top + side)).resize(
+        (SIZE, SIZE), Image.Resampling.LANCZOS
+    )
+
+
+def within_reason(image: Image.Image) -> Image.Image:
+    """The image itself, or a smaller copy if it is very large."""
+    if max(image.size) <= LONGEST:
+        return image
+    image = image.copy()
+    image.thumbnail((LONGEST, LONGEST), Image.Resampling.LANCZOS)
+    return image
 
 
 def is_flat(image: Image.Image) -> bool:

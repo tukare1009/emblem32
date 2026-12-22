@@ -21,6 +21,26 @@ Needs Python 3.12 or later. It runs on the CPU.
 git clone https://github.com/tukare1009/emblem32
 cd emblem32
 uv sync
+uv run emblem32 app
+```
+
+The app opens in your browser. Drop in a picture, crop it, tap what must be kept, and watch
+the emblem being built. Then change colors, remove layers or build again, and follow the
+guide one layer at a time.
+
+![The app: the coyote emblem with its layers and colors](docs/images/app-emblem.webp)
+
+![The guide on a phone, in the dark and the light theme](docs/images/app-phone.webp)
+
+To have the guide on a phone next to the television, press *phone* and scan the code. That
+opens the app to your home network until you close it again; until then it listens on this
+computer only. Pictures are kept in `~/.emblem32` and go nowhere else, except to a phone you
+let in.
+[docs/ui.md](docs/ui.md) says how it was designed.
+
+Or from the command line:
+
+```bash
 uv run emblem32 examples/images/fox.png -o runs/fox
 ```
 
@@ -40,7 +60,7 @@ search, which takes a minute or two, once.
 
 Fetch the subject finder first, or most photographs come out badly. It is a small model, a
 4.6 MB download from the [rembg](https://github.com/danielgatis/rembg) project, and is needed
-once. After that everything runs offline.
+once. After that everything runs offline. In the app, press *fetch the finder*.
 
 ```bash
 uv run emblem32 photo.jpg -o runs/photo --fetch-finder
