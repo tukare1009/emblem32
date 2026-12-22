@@ -1,5 +1,6 @@
 import json
 import math
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -7,7 +8,7 @@ import pytest
 from PIL import Image
 
 from emblem32.export import from_rows, step_cards, template_text, to_rows, write_build
-from emblem32.layers import Layer, render_layers
+from emblem32.layers import MAX_LAYERS, Layer, render_layers
 
 STACK = [
     Layer("square-full", 0.5, 0.5, 0.5, 0.5, 0.0, color=(31.4, 92.0, 102.0)),
@@ -54,6 +55,27 @@ def test_template_reproduces_the_emblem(tmp_path: Path) -> None:
     assert np.abs(rebuilt - emblem).mean() < 0.6
 
 
+def test_every_field_survives_the_template() -> None:
+    # A lopsided shape, because flipping a heart changes nothing.
+    layer = Layer("half-star", 0.25, 0.4, 0.125, 0.2, math.pi / 2, True, True, 0.25, (1, 2, 3))
+    (back,) = from_rows(to_rows([layer]))
+    assert (back.shape, back.flip, back.outline) == ("half-star", True, True)
+    assert back.color == layer.color
+    numbers = [(a.cx, a.cy, a.sx, a.sy, a.theta, a.opacity) for a in (layer, back)]
+    assert numbers[1] == pytest.approx(numbers[0])
+    lopsided = replace(layer, outline=False, opacity=1.0, color=(255, 255, 255))
+    rebuilt = render_layers(from_rows(to_rows([lopsided])), 64)
+    assert np.abs(rebuilt - render_layers([lopsided], 64)).max() < 1.0
+    assert np.abs(rebuilt - render_layers([replace(lopsided, flip=False)], 64)).max() > 200.0
+
+
+@pytest.mark.parametrize("count", [0, MAX_LAYERS + 1])
+def test_a_stack_the_game_cannot_hold_is_refused(tmp_path: Path, count: int) -> None:
+    with pytest.raises(ValueError, match="1 to 32 layers"):
+        write_build(STACK[:1] * count, [Image.new("RGB", (512, 512))], tmp_path / "out")
+    assert not (tmp_path / "out").exists()
+
+
 def test_guide_has_one_card_per_layer_and_ends_on_the_emblem(tmp_path: Path) -> None:
     write_build(STACK, [Image.new("RGB", (512, 512))], tmp_path)
     cards = step_cards(STACK, to_rows(STACK))
@@ -67,8 +89,10 @@ def test_guide_has_one_card_per_layer_and_ends_on_the_emblem(tmp_path: Path) -> 
 def test_a_shorter_build_leaves_no_stale_steps(tmp_path: Path) -> None:
     panel = [Image.new("RGB", (512, 512))]
     write_build(STACK, panel, tmp_path)
+    (tmp_path / "steps" / "step_notes.png").touch()
     write_build(STACK[:2], panel, tmp_path)
-    assert sorted(p.name for p in (tmp_path / "steps").iterdir()) == ["step_01.png", "step_02.png"]
+    left = sorted(p.name for p in (tmp_path / "steps").iterdir())
+    assert left == ["step_01.png", "step_02.png", "step_notes.png"]
 
 
 @pytest.mark.parametrize("theta", [-0.3, 7.0])

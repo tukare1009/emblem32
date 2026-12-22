@@ -2,6 +2,7 @@
 
 import json
 import math
+import re
 from pathlib import Path
 from typing import TypedDict
 
@@ -167,6 +168,8 @@ def write_build(layers: list[Layer], panels: list[Image.Image], outdir: Path) ->
 
     `panels` are shown before the emblem in comparison.png.
     """
+    if not 1 <= len(layers) <= MAX_LAYERS:
+        raise ValueError(f"an emblem has 1 to {MAX_LAYERS} layers, got {len(layers)}")
     outdir.mkdir(parents=True, exist_ok=True)
     emblem = to_image(render_layers(layers, 512))
     emblem.save(outdir / "emblem.png")
@@ -179,8 +182,9 @@ def write_build(layers: list[Layer], panels: list[Image.Image], outdir: Path) ->
     cards = step_cards(layers, rows)
     steps = outdir / "steps"
     steps.mkdir(exist_ok=True)
-    for old in steps.glob("step_*.png"):  # a shorter build must not leave stale steps
-        old.unlink()
+    for old in list(steps.iterdir()):  # a shorter build must not leave stale steps
+        if re.fullmatch(r"step_\d\d\.png", old.name):
+            old.unlink()
     guide = Image.new("RGB", (cards[0].width, cards[0].height * len(cards)))
     for i, card in enumerate(cards):
         card.save(steps / f"step_{i + 1:02d}.png")
