@@ -26,11 +26,13 @@ def main() -> None:
         at = own.index("--")
         own, options = own[:at], own[at + 1 :]
     args = p.parse_args(own)
+    pictures = {f.stem: f for f in sorted(IMAGES.glob("*.webp"))}
+    if unknown := set(args.only or ()) - set(pictures):
+        p.error(f"no such picture: {', '.join(sorted(unknown))}")
     args.run.mkdir(parents=True, exist_ok=True)
     log = args.run / "times.json"
     times = json.loads(log.read_text()) if log.exists() else {}
-    for source in sorted(IMAGES.glob("*.webp")):
-        name = source.stem
+    for name, source in pictures.items():
         if name in times or (args.only and name not in args.only):
             continue
         command = [sys.executable, "-m", "emblem32", str(source), "-o", str(args.run / name)]

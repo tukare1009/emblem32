@@ -9,7 +9,10 @@ judged once at the end.
 
 ## Run it
 
+Fetch the subject finder once, as the results below were made with it.
+
 ```bash
+uv run emblem32 examples/images/fox.png -o runs/fox --fetch-finder
 uv run python benchmark/run.py runs/flat                         # the default engine
 uv run python benchmark/run.py runs/cpu -- --engine cpu          # an older one, five minutes each
 uv run python benchmark/sheet.py sheet.png runs/cpu runs/flat    # side by side
@@ -44,6 +47,12 @@ Top: the picture. Middle: v0.1.0. Bottom: the flat engine.
 | Used while building it | 26 | 26 to 0 (p < 0.001) | 25 to 1 (p < 0.001) | 7 of 7 right |
 | Held out | 9 | 8 to 1 (p = 0.04) | 7 to 1, 1 tie (p = 0.07) | 7 of 7 right |
 
+The verdicts are in [judged/](judged), so the score can be worked out again:
+
+```bash
+uv run python benchmark/judge.py score benchmark/judged/held-out-key.json benchmark/judged/held-out-verdicts.json
+```
+
 What to keep in mind:
 
 - The judges were two runs of a language model, one per row, each new to the work. No person
@@ -54,13 +63,15 @@ What to keep in mind:
 - After the first row was judged, the one picture it lost, the pear, led to a change that
   keeps a stem and a leaf. The sheet above shows the pear after it. The other pictures in that
   row were not judged again.
+- Only the CPU engine of v0.1.0 is compared here. Its torch engine is cleaner on drawings, so
+  the difference to that one is smaller there.
 - The judges disliked both emblems of the tiger with its cub, the painted tiger, the elephant,
   the lion, the turtle and the rooster.
 
 | | Flat, full | Flat, quick | v0.1.0, CPU engine |
 |---|---|---|---|
 | Processor time a picture | about 150 s on 8 threads | about 10 s | 285 s on 1 thread |
-| Wall time | 23 to 26 s | about 5 s | about the same as its processor time |
+| Wall time | 23 to 26 s | about 5 s | not measured on an idle computer |
 | Peak memory | 300 to 480 MB | 180 to 410 MB | 155 MB |
 
 Ryzen 7 7700X with other work running, three pictures for the flat engine and all 35 for the

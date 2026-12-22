@@ -1,6 +1,7 @@
 """The flat composer: from a picture to a few opaque shapes."""
 
 import math
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
@@ -438,19 +439,59 @@ def test_the_subject_finder_is_used_when_it_is_there(monkeypatch: pytest.MonkeyP
     assert mask[256, 256] and not mask[20, 20]
 
 
-def test_a_stem_and_a_leaf_belong_to_the_fruit() -> None:
-    """The network misses them. They hang on by a narrow neck, which a fringe does not."""
+def fruit(*extra: Callable[[ImageDraw.ImageDraw], None]) -> tuple[Arr, Arr]:
+    """A picture of a fruit with things around it, and the fruit cut out a little small."""
     image = Image.new("RGB", (320, 320), "#5a6a7c")
     draw = ImageDraw.Draw(image)
     draw.ellipse((90, 120, 230, 280), fill="#c8c040")
+    for add in extra:
+        add(draw)
+    cut = np.zeros((320, 320), np.uint8)
+    cv2.ellipse(cut, (160, 200), (66, 76), 0, 0, 360, 1, -1)
+    return np.asarray(image), cut
+
+
+def leaf(draw: ImageDraw.ImageDraw) -> None:
     draw.line((160, 122, 168, 96), fill="#402818", width=6)
     draw.polygon([(166, 98), (196, 76), (236, 84), (204, 106)], fill="#4a8030")
-    draw.rectangle((20, 20, 60, 50), fill="#c03030")  # near nothing
-    fringe = np.zeros((320, 320), np.uint8)
-    cv2.ellipse(fringe, (160, 200), (66, 76), 0, 0, 360, 1, -1)  # the fruit, cut a little small
-    found = subject._attached(np.asarray(image), fringe, np.zeros((320, 320)))
-    assert found[90, 200] and found[108, 164]
-    assert not found[35, 40] and not found[200, 92]
+
+
+def test_a_stem_and_a_leaf_belong_to_the_fruit(monkeypatch: pytest.MonkeyPatch) -> None:
+    picture, cut = fruit(leaf)
+    found = subject._attached(picture, cut, np.zeros((320, 320)))
+    assert found[90, 200] and found[108, 164] and found[121, 160]  # leaf, stem, where it meets
+    assert not found[200, 92]  # the rest of the fruit's own edge
+
+    class SeesTheFruit(FakeNetwork):
+        def forward(self, name: str) -> Arr:
+            sure: Arr = cut[None, None].astype(np.float32)
+            return sure
+
+    monkeypatch.setattr(subject, "_network", lambda path: SeesTheFruit())
+    monkeypatch.setattr(subject, "model_path", lambda: Path("weights"))
+    whole = subject.find_subject(picture)
+    assert whole is not None and whole[90, 200] and whole[200, 160] and not whole[35, 40]
+
+
+@pytest.mark.parametrize(
+    "box",
+    [
+        pytest.param((246, 180, 286, 215), id="near but not touching"),
+        pytest.param((100, 274, 220, 292), id="joined along a wide side"),
+        pytest.param((222, 196, 319, 206), id="runs off the picture"),
+        pytest.param((222, 198, 236, 203), id="a mere burr"),
+    ],
+)
+def test_what_does_not_hang_on_by_a_neck_is_left_out(box: tuple[int, int, int, int]) -> None:
+    picture, cut = fruit(lambda draw: draw.rectangle(box, fill="#c03030"))
+    assert not subject._attached(picture, cut, np.zeros((320, 320))).any()
+
+
+def test_a_part_the_network_is_sure_of_may_have_the_color_of_the_ground() -> None:
+    picture, cut = fruit()
+    sure = np.zeros((320, 320), np.float32)
+    sure[196:206, 222:262] = 1
+    assert subject._attached(picture, cut, sure)[200, 250]
 
 
 def test_a_download_is_checked_before_it_is_kept(tmp_path: Path) -> None:
@@ -465,6 +506,8 @@ def test_a_download_is_checked_before_it_is_kept(tmp_path: Path) -> None:
     kept = subject.fetch_model(source.as_uri(), right)
     assert subject.model_path(right) == kept
     assert kept.read_bytes() == b"weights"
+    source.unlink()
+    assert subject.fetch_model(source.as_uri(), right) == kept  # once is enough
     kept.write_bytes(b"damaged!")
     assert subject.model_path(right) is None
 

@@ -60,6 +60,11 @@ its edges lie on the grid.
 layers that differ least from a flattened copy of the picture, and the layers may be
 translucent (25, 50, 75 or 100% opaque). The steps below describe them.
 
+![Four pictures, and each one rebuilt by the CPU engine and by the torch engine](images/before-after.png)
+
+*Top: the example images. Middle: the CPU engine. Bottom: the torch engine, the better of two
+attempts.*
+
 ### 1. Flatten the image (`simplify.py`)
 
 Thirty-two flat shapes cannot draw a gradient, so matching one wastes layers. The

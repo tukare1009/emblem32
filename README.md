@@ -5,8 +5,8 @@ Duty: Black Ops II*, and writes a guide for placing each shape by hand.
 
 ![Eight pictures, and the emblem made from each](docs/images/flat-examples.png)
 
-*Eight of the better results, with default settings and nothing marked by hand.
-[All 35](benchmark/README.md#results), good and bad.*
+*Eight of the better results, with the [subject finder](#photographs) and otherwise default
+settings, and nothing marked by hand. [All 35](benchmark/README.md#results), good and bad.*
 
 The editor has a fixed set of shapes, no image import and a limit of 32 layers. So the
 tool does not chase the closest pixels. It first decides what the drawing is, a few flat
@@ -36,6 +36,18 @@ search, which takes a minute or two, once.
 | `sheet.png` | The flat drawing it was built from |
 | `layers.json` | The layers as numbers |
 
+### Photographs
+
+Fetch the subject finder first, or most photographs come out badly. It is a small model, a
+4.6 MB download from the [rembg](https://github.com/danielgatis/rembg) project, and is needed
+once. After that everything runs offline.
+
+```bash
+uv run emblem32 photo.jpg -o runs/photo --fetch-finder
+```
+
+### The guide
+
 The game shows a 10 by 10 grid and no numbers, so the guide gives lengths in grid cells
 from the center lines. Every value in it is one the emblem was built from.
 
@@ -49,10 +61,6 @@ from the center lines. Every value in it is one the emblem was built from.
 | `--subject L,T,R,B` | The wrong thing was cut out of a photograph |
 | `--halves match` or `free` | The two halves should mirror each other, or should not |
 | `--kind drawing`, `photo` or `scene` | It took the picture for something else |
-
-Photographs come out much better with a small model that finds the subject. Add
-`--fetch-finder` once: a 4.6 MB download from the
-[rembg](https://github.com/danielgatis/rembg) project, after which it runs offline.
 
 What works best is one subject, from the front or the side, with bold shapes and clear
 edges. Fur, crowds and small print do not survive in 32 shapes.
@@ -73,9 +81,9 @@ says why, and what was tried and dropped.
 
 ## How good is it
 
-On [35 benchmark pictures](benchmark/README.md) the emblems were compared blind with those of
-the first version. Nine of the pictures were held out until the end. The judge was a language
-model shown unlabeled pairs, not a person.
+On [35 benchmark pictures](benchmark/README.md) the emblems, built with the subject finder, were
+compared blind with those of the first version's CPU engine. Nine of the pictures were held out
+until the end. The judge was a language model shown unlabeled pairs, not a person.
 
 | | New one looks more drawn | New one preferred for use |
 |---|---|---|
@@ -93,7 +101,7 @@ pixel error against a flattened copy of the picture, with translucent layers, an
 `guide.png`, `template.txt` and `steps/`. They remain for comparison, and
 [docs/method.md](docs/method.md) describes them.
 
-- The CPU engine takes about five minutes a picture.
+- The CPU engine takes about five minutes of processor time a picture, on one thread.
 - The torch engine needs the PyTorch build for your hardware from
   [pytorch.org](https://pytorch.org/get-started/locally/), then
   `pip install "emblem32[models] @ git+https://github.com/tukare1009/emblem32"`. The

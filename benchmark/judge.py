@@ -135,6 +135,10 @@ def main() -> None:
     two.add_argument("verdicts", type=Path)
     args = p.parse_args()
     if args.todo == "pairs":
+        if args.out.exists():
+            p.error(f"{args.out} is already there")
+        if not args.key.parent.is_dir():
+            p.error(f"there is no folder {args.key.parent}")
         pairs(args.out, args.key, args.old, args.new, args.only)
     else:
         score(args.key, args.verdicts)

@@ -44,7 +44,9 @@ def model_path(sha256: str = MODEL_SHA256) -> Path | None:
 
 
 def fetch_model(url: str = MODEL_URL, sha256: str = MODEL_SHA256) -> Path:
-    """Download the subject finder, check it, and keep it."""
+    """Download the subject finder, check it, and keep it. Once is enough."""
+    if (kept := model_path(sha256)) is not None:
+        return kept
     with urllib.request.urlopen(url, timeout=60) as reply:
         data = reply.read()
     if hashlib.sha256(data).hexdigest() != sha256:
@@ -69,7 +71,6 @@ def _main_parts(mask: Arr, share: float) -> Arr:
 def _attached(image: Arr, mask: Arr, sure: Arr) -> Arr:
     """Small parts that touch the subject and look like nothing in the ground: a stem, a leaf."""
     size = mask.shape[0]
-    near = cv2.dilate(mask, ellipse(size // 3 | 1)) > 0
     far = cv2.dilate(mask, ellipse(9)) == 0
     if mask.sum() < 50 or far.sum() < 500:
         return np.zeros_like(mask)
@@ -81,7 +82,7 @@ def _attached(image: Arr, mask: Arr, sure: Arr) -> Arr:
     )
     common = np.bincount(which.ravel(), minlength=8) > 0.03 * far.sum()
     gap = np.sqrt(((lab[:, :, None] - centers[None, None, common]) ** 2).sum(-1)).min(-1)
-    odd = ((gap > 0.10) | (sure > 0.5)) & near & (mask == 0)
+    odd = ((gap > 0.10) | (sure > 0.5)) & (mask == 0)
     # What runs along the outline is only its fringe, so look past that. There, a part that
     # belongs to the subject hangs on by a narrow neck.
     rim = cv2.dilate(mask, ellipse(9)) > 0
