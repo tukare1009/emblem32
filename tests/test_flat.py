@@ -73,8 +73,16 @@ def test_a_drawing_becomes_a_clean_emblem() -> None:
 
 
 def test_the_two_halves_of_a_face_match_exactly() -> None:
-    picture = render(draw_emblem(face(), QUICK).layers, 256)
-    assert unlike(picture, picture[:, ::-1]) < 0.002
+    """By the layers, because the game's own circle is not quite even."""
+    layers = draw_emblem(face(), QUICK).layers
+
+    def place(v: Layer, cx: float) -> tuple[object, ...]:
+        return (v.shape, v.color, *(round(n, 4) for n in (cx, v.cy, v.sx, v.sy)))
+
+    here = [place(v, v.cx) for v in layers]
+    twins = [place(v, 1 - v.cx) for v in layers]
+    assert sorted(here, key=str) == sorted(twins, key=str)
+    assert sum(abs(v.cx - 0.5) > 0.05 for v in layers) >= 4
 
 
 def test_a_wink_is_kept() -> None:
