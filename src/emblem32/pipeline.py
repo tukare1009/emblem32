@@ -165,7 +165,9 @@ def build(
     for number in range(options.best_of):
         seed = options.seed + number
         builder = options.builder
-        if builder == "auto":
+        if options.engine == "cpu":
+            builder = "greedy"  # the only one it has
+        elif builder == "auto":
             builder = "structure" if number % 2 == 0 else "greedy"
         config = replace(options.search, seed=seed, builder=builder)
         label = f"seed {seed}"

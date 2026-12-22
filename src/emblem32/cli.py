@@ -10,6 +10,15 @@ from .layers import MAX_LAYERS, SearchConfig
 from .pipeline import Options, build
 
 
+class _Formatter(argparse.HelpFormatter):
+    """Show defaults, except where there is nothing to show."""
+
+    def _get_help_string(self, action: argparse.Action) -> str | None:
+        if action.help and action.default not in (None, False, [], argparse.SUPPRESS):
+            return f"{action.help} (default: %(default)s)"
+        return action.help
+
+
 def _spot(text: str) -> FeatureSpot:
     try:
         return FeatureSpot.parse(text)
@@ -33,19 +42,23 @@ def parser() -> argparse.ArgumentParser:
         prog="emblem32",
         description=f"Rebuild an image as at most {MAX_LAYERS} emblem-editor shapes, "
         "with a guide for placing each one.",
-        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+        formatter_class=_Formatter,
     )
     config, options = SearchConfig(), Options()
     p.add_argument("image", type=Path, help="source image")
     p.add_argument("-o", "--outdir", type=Path, help="output folder (default: <image>_emblem)")
-    p.add_argument("--engine", choices=("cpu", "torch"), default=options.engine)
+    p.add_argument(
+        "--engine", choices=("cpu", "torch"), default=options.engine, help="which search to run"
+    )
     p.add_argument(
         "--device",
         choices=("auto", "cuda", "cpu"),
         default=options.device,
         help="where the torch engine runs",
     )
-    p.add_argument("--seed", type=int, default=options.seed)
+    p.add_argument(
+        "--seed", type=int, default=options.seed, help="same seed, same build (on a CPU)"
+    )
     p.add_argument(
         "--best-of",
         type=_at_least(1),
@@ -131,7 +144,9 @@ def parser() -> argparse.ArgumentParser:
         metavar="N",
         help="random candidates per layer",
     )
-    torch.add_argument("--survivors", type=_at_least(1), default=768, metavar="N")
+    torch.add_argument(
+        "--survivors", type=_at_least(1), default=768, metavar="N", help="candidates kept to mutate"
+    )
     torch.add_argument(
         "--rounds", type=_at_least(0), default=64, metavar="N", help="mutation rounds per layer"
     )
