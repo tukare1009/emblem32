@@ -26,3 +26,5 @@ why in [decisions.md](decisions.md), and how it is judged in
 1. Place one emblem in the game by hand from its guide, and correct whatever is off.
 2. Rows of like things as one decision, the way mirrored parts are now.
 3. Find eyes that touch other lines.
+4. Hold a shape in the middle of an even subject to the center line. It can end up a tenth of a
+   cell beside it.

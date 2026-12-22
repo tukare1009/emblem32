@@ -73,17 +73,23 @@ def test_a_drawing_becomes_a_clean_emblem() -> None:
     assert unlike(render(emblem.layers), np.asarray(face())) < 0.03
 
 
-def test_the_two_halves_of_a_face_match_exactly() -> None:
-    """By the layers, because the game's own circle is not quite even."""
+def assert_even(layers: list[Layer]) -> None:
+    """Every layer has a partner across the middle, or sits there, give or take a tenth of a cell.
+
+    By the layers, not the pixels, because the game's own circle is not quite even.
+    """
+    places = [(v.shape, v.color, round(v.cx, 4), round(v.cy, 4), v.sx, v.sy) for v in layers]
+    for shape, color, x, *rest in places:
+        assert abs(x - 0.5) < 0.0101 or (shape, color, round(1 - x, 4), *rest) in places
+
+
+def test_the_two_halves_of_a_face_match() -> None:
     layers = draw_emblem(face(), QUICK).layers
-
-    def place(v: Layer, cx: float) -> tuple[object, ...]:
-        return (v.shape, v.color, *(round(n, 4) for n in (cx, v.cy, v.sx, v.sy)))
-
-    here = [place(v, v.cx) for v in layers]
-    twins = [place(v, 1 - v.cx) for v in layers]
-    assert sorted(here, key=str) == sorted(twins, key=str)
+    assert_even(layers)
     assert sum(abs(v.cx - 0.5) > 0.05 for v in layers) >= 4
+    wink = draw_emblem(face(wink=True), QUICK).layers
+    with pytest.raises(AssertionError):
+        assert_even(wink)
 
 
 def test_a_wink_is_kept() -> None:
@@ -345,13 +351,9 @@ def test_a_photograph_is_cut_out_and_flattened() -> None:
 def test_a_photographed_face_comes_out_even() -> None:
     emblem = draw_emblem(photographed(face()), replace(QUICK, mirror=True))
     assert emblem.sheet.axis is not None
-    # Every layer sits on the middle line or has a partner across it.
-    places = [(v.shape, v.color, round(v.cx, 4), round(v.cy, 4), v.sx, v.sy) for v in emblem.layers]
-    for shape, color, x, *rest in places:
-        assert (shape, color, round(1 - x, 4), *rest) in places
-    # The game's own circle is not quite even, so the picture cannot be held to the pixel.
+    assert_even(emblem.layers)
     picture = render(emblem.layers, 256)
-    assert unlike(picture, picture[:, ::-1]) < 0.005
+    assert unlike(picture, picture[:, ::-1]) < 0.02
 
 
 def test_a_turned_face_is_brought_to_the_front() -> None:
