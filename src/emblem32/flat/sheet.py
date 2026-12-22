@@ -12,6 +12,7 @@ import cv2
 import numpy as np
 
 from .color import WEIGHTS, oklab, unoklab
+from .outline import coverage
 
 Arr = np.ndarray[Any, Any]
 
@@ -28,6 +29,9 @@ class Sheet:
     focus: Arr | None = None  # (SIZE, SIZE) extra weight, 1 where there is none
     axis: float | None = None  # x of the line the subject mirrors about, in canvas widths
     lopsided: bool = False  # mirrored, but with a part that is not
+    # Layers already decided, to go on top: shape, pose, color. And the labels without them.
+    marks: tuple[tuple[int, Arr, int], ...] = ()
+    under: Arr | None = None
 
     def picture(self, size: int = 512) -> Arr:
         small = cv2.INTER_AREA if size < SIZE else cv2.INTER_LINEAR
@@ -39,10 +43,23 @@ class Sheet:
     def with_labels(self, labels: Arr, palette: Arr | None = None) -> "Sheet":
         """The same sheet with other labels, dropping colors that are no longer used."""
         palette = self.palette if palette is None else palette
-        used = np.unique(labels)
+        used = np.unique(labels if self.under is None else np.stack([labels, self.under]))
         index = np.zeros(len(palette), np.uint8)
         index[used] = np.arange(len(used))
-        return replace(self, labels=index[labels], palette=palette[used])
+        marks = tuple((s, p, int(index[c])) for s, p, c in self.marks)
+        under = None if self.under is None else index[self.under]
+        return replace(self, labels=index[labels], palette=palette[used], marks=marks, under=under)
+
+    def without_marks(self) -> "Sheet":
+        """What lies under the marks. Where they cover it, nothing is worth getting right."""
+        if self.under is None:
+            return self
+        covered = np.zeros(self.labels.shape, np.uint8)
+        for shape, pose, _ in self.marks:
+            covered |= coverage(shape, pose, len(covered))
+        focus = np.ones(covered.shape, np.float32) if self.focus is None else self.focus
+        shown = cv2.erode(covered, np.ones((3, 3), np.uint8)) == 0  # leave no gap at their edges
+        return replace(self, labels=self.under, marks=(), under=None, focus=focus * shown)
 
 
 def regions_of(labels: Arr) -> Arr:

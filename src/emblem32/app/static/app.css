@@ -137,6 +137,12 @@ ul, ol { list-style: none; padding: 0; }
 a.act { text-decoration: none; display: inline-flex; align-items: center; }
 .act:disabled { opacity: .45; cursor: default; }
 .acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.posters { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 8px 0; }
+.posters button { display: grid; gap: 4px; padding: 4px; text-align: left; font: inherit; color: var(--text-2); background: none; border: 0; cursor: pointer; }
+.posters button[aria-pressed="true"] { color: var(--text); }
+.posters button[aria-pressed="true"] .swatches { outline: 2px solid var(--text); outline-offset: 2px; }
+.swatches { display: flex; height: 24px; }
+.swatches i { flex: 1; }
 .acts.tight { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
 .acts.tight .act { padding: 0; }
 .acts.tight + .act { margin-top: 8px; }

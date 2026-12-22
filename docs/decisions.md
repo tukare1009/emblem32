@@ -10,6 +10,8 @@ What was decided, why, and what was tried and dropped. Newest thinking wins; an 
 
 **A layer has a price.** With cheap layers the fit is tighter and the picture looks worse, because outlines get patched with small shapes. An edge that runs across the drawing's own edges also costs extra. That removed ragged joins.
 
+**Layers left over stay unused, for now.** A pear needs 12. Filling the rest with a gradient, nested steps of tone under one light, was built and judged blind against the plain emblems by a language model, and the plain ones were preferred 23 to 1. It was taken out again. A better use for them is still wanted.
+
 **The test of the objective.** Ten times the search must not look worse. It did under the old objective. It does not under this one.
 
 ## The sheet
@@ -30,7 +32,7 @@ What was decided, why, and what was tried and dropped. Newest thinking wins; an 
 
 **The borders of large parts are rounded off** away from features, because a photograph's borders are ragged and shapes cannot follow them.
 
-**Tones closer than 0.085 become one.** (Distance in OKLab, chroma raised by 15%.) They cannot be told apart at a glance and cost layers. It cleaned up a mask with a pale, evenly lit face.
+**Tones closer than 0.085 become one**, or 0.05 when a simple subject gets five or more. (Distance in OKLab, chroma raised by 15%.) They cannot be told apart at a glance and cost layers. It cleaned up a mask with a pale, evenly lit face.
 
 **Eyes get a tone of their own only when they would drown**: the darkest tone is a broad patch, and is clearly lighter than the darkest part of the eyes. Added to every face, the extra tone pushed out others and made a wolf worse.
 
@@ -42,6 +44,34 @@ What was decided, why, and what was tried and dropped. Newest thinking wins; an 
 
 Tried and dropped: a tone of its own for eyes found automatically, as marked spots get (one of four faces gained contrast, one lost its studs, two barely changed); letting small parts share the weight of a strong mark next to them (no help on drawings, worse on two of ten photographs); a larger budget for drawings (no feature came back, and one got busier); always putting back a small dark mark near the eyes after parts were cut (no difference on any of eight faces); holding the eyes the finder picks in drawings (on six of seven even drawings they were kept anyway, and on the wizard, which loses them, it picks the ends of the moustache); merging tones before the parts are laid out (it merged the wrong ones, since their colors change afterwards).
 
+## Kinds of picture
+
+**A picture is drawn by what it shows**: a face, a subject cut from a photograph, a drawing, or a scene used whole. Each kind has its own way to a sheet; everything after the sheet is shared. Auto-detection picks one, the app says which, and one press builds it as another.
+
+**A face is drawn part by part**, not simplified from its colors. In a photograph eyes and a mouth are a few pixels among wrinkles and shadows, and simplifying tones either loses them or keeps the wrinkles as well. Networks say where the parts are: hair, skin, clothes, eyes, brows, lips.
+
+**The features are placed first, on top, and stay.** Each gets the single shape that covers it best, and both of a pair get the same shape, so eyes match. The search then builds only what lies beneath and is free to do anything where a feature will cover it. Before this, the search spent layers on slivers around each eye, made two different eyes, and at times laid skin over one.
+
+**Skin gets two tones**, and shadow keeps most of the skin's own hue. With three, faces broke into patches; with the photograph's own hues, shadows turned purple.
+
+**With few layers the features go in this order**: pupils and mouth stay longest, then brows, whites, nose, lips, lids, glasses. They never take more than half.
+
+**A mask is not a person.** The face network is as sure of a carved face as of a real one, so a person also needs skin where the face is, and a neck, clothes or a fair amount of hair. This was set on 12 photographs of 9 people and two Noh masks, a small sample. A bald head cropped tight is missed, and has to be chosen by hand.
+
+Tried and dropped: finding a mustache by comparing the upper lip with the cheeks (a shadow gives the same numbers), which is why it is a setting.
+
+## The art style
+
+**A second way to draw a face, next to the clean one.** Clean features look laid on. Here they are what light and shadow leave between them, as in a stencil or a cut-paper poster. For faces only so far.
+
+**The colors are the poster's, not the picture's.** Four tones and a ground, ordered by lightness, so any set of five can be swapped for another without building again.
+
+**What a person is known by is drawn on purpose.** Light alone lost the line of a closed mouth, glasses and mustaches.
+
+**Glasses are the game's one ring, twice, on top.** Left to the search, frames were never whole. Two discs, one in the other, could be buried by later layers.
+
+**A network that finds faces has a say in the search.** By cost alone, some of the best covers had lost an eye. It only knows that something is a face, not whose. On eight photographs of known people a separate face-recognition model, used only for checking, said how well the person survived; those pictures are not in this repository.
+
 ## Shapes and guide
 
 **Every value is one a person can follow.** The game shows a 10 by 10 grid and no numbers, so places and sizes are given in tenths of a grid cell and turns in whole degrees, and the emblem is built from those rounded values. What the guide says is what the picture shows.
@@ -49,3 +79,7 @@ Tried and dropped: a tone of its own for eyes found automatically, as marked spo
 **Halves round up**, so two matching sides never read 2.5 and 2.6.
 
 **The game's circle is not quite even.** Tests of symmetry therefore compare the layers, not the pixels.
+
+## Fetching the finder
+
+**If Python does not know a certificate, the system's curl is asked.** Windows adds a root certificate only when one of its own programs first needs it, so Python can refuse a site that is fine. Checking is never turned off, and the file must have the right SHA-256 either way.

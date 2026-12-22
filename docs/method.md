@@ -10,7 +10,8 @@ built this way.
 
 A *sheet* is the picture as a few flat parts in a few colors. It is the ceiling: what is
 lost here cannot come back. A picture is taken for a drawing if a few colors cover most of
-it and most of it is flat; otherwise it is a photograph, or a scene if no subject is found.
+it and most of it is flat; otherwise it is a face if it shows a person's, a photograph, or a
+scene if no subject is found. The kind can also be chosen by hand.
 
 **A drawing** (`flat/sheet.py`). Dark lines are lifted off first. A line with one color on
 both sides, such as a mouth or a whisker, is kept as drawing. A thin line between two
@@ -23,6 +24,20 @@ the front, it is straightened and its two halves are averaged, which removes one
 light. Texture is smoothed away while edges stay, contrast is raised at the size of a
 feature, and k-means picks the tones. The ground becomes one color that keeps its hue and
 moves in lightness until the subject's outline shows.
+
+**A face** (`flat/face.py`, `flat/portrait.py`, `flat/marks.py`). Small networks find the face,
+478 points on it, and what is hair, skin, neck and clothes. Each of those is painted in one to
+three tones. Then come the features, a little larger than life: brows, eyes, the shadow under
+the nose, lips, the mouth or teeth, glasses. For each, every shape is tried on the spot, and the
+one that covers it best is taken, the same for both of a pair. These layers are decided here;
+the cover is built beneath them.
+
+**A face in the art style** (`flat/poster.py`). Nothing is laid on such a face. Its skin is split
+into four tones of light, hair and clothes into two each, and every tone gets a color of the
+chosen poster. Eyes and mouth are first drawn a little larger, and light is evened out by a
+part. Then the pen goes over what light alone would lose: the iris and the upper lid, the line
+of the mouth or the teeth, glasses, and a mustache if asked for. Several drafts are made, with
+more or less even light and rounder or sharper masses, and the best is kept.
 
 **The budget** (`flat/budget.py`). Each part is given a rough price in shapes and a worth:
 its color step, its size, and how strongly it stands out as a small mark. The part with the
@@ -43,6 +58,12 @@ builds a new one where the picture is wrong. After each round the weaker half st
 from the stronger. The work is done on a small copy of the sheet and finished on a larger
 one. Mirrored parts are one decision that costs two layers. The budget is counted in steps,
 not seconds, so the same seed gives the same emblem.
+
+**The judge** (`flat/poster.py`), for the art style only. Two emblems can be equally far from
+the draft while one of them has lost the person. So between rounds the network that found the
+face looks at the best emblem of every chain. How sure it is that this is a face, how far the
+features have moved, and whether light and dark fall where they do in the photograph decide,
+together with the cost, which chains go on.
 
 **Settling** (`flat/compose.py`, `flat/build.py`). Places and sizes are rounded to a tenth
 of a grid cell and turns to a degree, each checked again as it is rounded. Layers that

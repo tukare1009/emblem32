@@ -1,6 +1,6 @@
 [project]
 name = "emblem32"
-version = "0.1.0"
+version = "0.2.0"
 description = "Rebuild an image as at most 32 emblem-editor shapes, with a layer-by-layer guide for copying it by hand."
 readme = "README.md"
 requires-python = ">=3.12"
@@ -23,6 +23,8 @@ dependencies = [
     # 5.x moved the face detector out of the main package.
     "opencv-python-headless>=4.10,<5",
     "numba>=0.61",
+    # Runs the face networks. There is none for Intel Macs, which do without the face wing.
+    "ai-edge-litert>=2.0; sys_platform != 'darwin' or platform_machine == 'arm64'",
 ]
 
 [project.optional-dependencies]
@@ -82,7 +84,7 @@ strict = true
 files = ["src", "examples", "tests"]
 
 [[tool.mypy.overrides]]
-module = ["transformers.*"]
+module = ["transformers.*", "ai_edge_litert.*"]
 ignore_missing_imports = true
 
 # Compiled by Numba, which infers the types of local variables itself.

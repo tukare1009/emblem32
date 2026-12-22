@@ -6,6 +6,7 @@ import time
 from pathlib import Path
 
 from .focus import FeatureSpot
+from .kinds import KINDS, PALETTES, STYLES
 from .layers import MAX_LAYERS, MAX_RES, SearchConfig
 from .pipeline import PALETTE_COLORS, POLYGON_COLORS, Options, build
 from .simplify import load_image, square, within_reason
@@ -138,10 +139,20 @@ def parser() -> argparse.ArgumentParser:
     )
     flat.add_argument(
         "--kind",
-        choices=("auto", "drawing", "photo", "scene"),
+        choices=("auto", *KINDS),
         default="auto",
-        help="what the picture is; scene uses a photograph or painting whole",
+        help="what the picture shows: a human face, a photo with one subject, a drawing, or a "
+        "scene, which is used whole",
     )
+    flat.add_argument(
+        "--style",
+        choices=STYLES,
+        default="clean",
+        help="clean draws things part by part in their own colors; art draws a face as light and "
+        "shadow, in the colors of a poster",
+    )
+    flat.add_argument("--palette", choices=tuple(PALETTES), default="ember", help="art: the poster")
+    flat.add_argument("--mustache", action="store_true", help="art: the face has a mustache")
     flat.add_argument(
         "--halves",
         choices=("auto", "match", "free"),
@@ -157,7 +168,7 @@ def parser() -> argparse.ArgumentParser:
     flat.add_argument(
         "--fetch-finder",
         action="store_true",
-        help="download the 4.6 MB model that finds the subject of a photograph, once",
+        help="download the models that find subjects and faces in photographs, 25 MB, once",
     )
 
     cpu = p.add_argument_group("cpu engine and final refinement")
@@ -249,7 +260,9 @@ def _open_app(argv: list[str]) -> int:
     return 0
 
 
-FLAT_ONLY = ("effort", "detail", "kind", "halves", "subject", "fetch_finder")
+ART_ONLY = ("palette", "mustache")
+CLEAN_ONLY = ("colors", "detail", "halves", "subject")
+FLAT_ONLY = ("effort", "detail", "kind", "halves", "subject", "fetch_finder", "style", *ART_ONLY)
 SHARED = ("image", "outdir", "engine", "seed", "layers", "colors", "focus")
 
 
@@ -263,10 +276,15 @@ def _check_flags(p: argparse.ArgumentParser, args: argparse.Namespace) -> None:
             flag = "--" + name.replace("_", "-")
             other = "--engine cpu or torch" if flat else "the flat engine"
             p.error(f"{flag} only works with {other}")
+    if flat:
+        for name in CLEAN_ONLY if args.style == "art" else ART_ONLY:
+            if getattr(args, name) != p.get_default(name):
+                p.error(f"--{name} means nothing to the {args.style} style")
 
 
 def _draw_flat(args: argparse.Namespace, outdir: Path) -> int:
     from .flat import Settings, Spot, draw_emblem
+    from .flat.face import fetch_face_models
     from .flat.subject import fetch_model, model_path
     from .flat.write import write_emblem
 
@@ -275,6 +293,9 @@ def _draw_flat(args: argparse.Namespace, outdir: Path) -> int:
         colors=args.colors or 0,
         detail=args.detail,
         kind=args.kind,
+        style=args.style,
+        palette=args.palette,
+        mustache=args.mustache,
         mirror={"auto": None, "match": True, "free": False}[args.halves],
         box=args.subject,
         spots=tuple(Spot(s.x / 100, s.y / 100, s.radius / 100, s.gain * 3 / 8) for s in args.focus),
@@ -284,6 +305,7 @@ def _draw_flat(args: argparse.Namespace, outdir: Path) -> int:
     try:
         if args.fetch_finder:
             fetch_model()
+            fetch_face_models()
         emblem = draw_emblem(square(within_reason(load_image(args.image))), settings)
         write_emblem(emblem, args.image.stem, outdir)
     except MemoryError:

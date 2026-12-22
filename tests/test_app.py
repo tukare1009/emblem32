@@ -324,12 +324,26 @@ def test_without_a_network_the_phone_door_stays_shut(
     assert "network" in client.json("POST", "/api/phone", {}, 400)["error"]
 
 
+def test_a_style_is_read_and_checked(client: Client) -> None:
+    art = server.read_settings({"style": "art", "palette": "moss", "mustache": True})
+    assert (art.style, art.palette, art.mustache) == ("art", "moss", True)
+    assert server.read_settings({}).style == "clean"
+    for wrong in ({"style": "oil"}, {"palette": "mud"}, {"style": "art", "kind": "scene"}):
+        with pytest.raises(BadRequest):
+            server.read_settings(wrong)
+    assert "ember" in client.json("GET", "/api/state")["palettes"]
+
+
 def test_the_subject_finder_is_fetched_only_when_asked(
     client: Client, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     assert client.json("GET", "/api/state")["finder"] is False
-    monkeypatch.setattr(server, "fetch_model", lambda: None)
+    got: list[str] = []
+    monkeypatch.setattr(server, "fetch_model", lambda: got.append("subject"))
+    monkeypatch.setattr(server, "fetch_face_models", lambda: got.append("face"))
     assert client.json("POST", "/api/finder")["finder"] is True
+
+    assert got == ["subject", "face"]
 
     def offline() -> None:
         raise OSError("no network")

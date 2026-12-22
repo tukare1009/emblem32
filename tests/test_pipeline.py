@@ -140,6 +140,18 @@ def test_an_option_the_engine_would_ignore_is_refused(
         assert "only works with" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize(
+    "flags",
+    [["--style", "art", "--detail", "1"], ["--palette", "moss"], ["--mustache"]],
+)
+def test_an_option_of_the_other_style_is_refused(
+    flags: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit):
+        cli.main(["picture.png", *flags])
+    assert "means nothing to the" in capsys.readouterr().err
+
+
 def test_running_out_of_memory_is_reported(
     picture: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
