@@ -1,12 +1,10 @@
 """Cut a sheet down to what a number of layers can draw, dropping what matters least first."""
 
-from dataclasses import replace
-
 import cv2
 import numpy as np
 
 from .color import distance, oklab
-from .sheet import Arr, Sheet, feature_map, ground_parts, regions_of
+from .sheet import Arr, Sheet, feature_map, ground_parts, regions_of, soften
 
 MARKED = 2.5  # focus above this was asked for by hand
 _SMALL = 0.03  # share of the canvas below which a part can be a feature
@@ -24,6 +22,26 @@ def layers_needed(mask: Arr) -> float:
     hollow = 1 - cv2.contourArea(outline) / max(cv2.contourArea(hull), 1)
     wander = cv2.arcLength(outline, True) / max(cv2.arcLength(hull, True), 1) - 1
     return float(1 + 3.2 * hollow + 1.6 * max(wander, 0))
+
+
+def _calm(labels: Arr, ground: Arr, keep: Arr | None, most: int = 400) -> Arr:
+    """Dissolve a fine pattern into its commonest colors, until few enough parts are left.
+
+    Nothing in it could be drawn, and weighing each piece against its neighbors takes minutes.
+    """
+    out = labels
+    still = ground if keep is None else ground | keep
+    # A regular pattern stays one however much it is blurred, so near ties go to one color.
+    common = np.bincount(labels[~ground], minlength=1).argmax()
+    for sigma in (2, 3, 5, 8, 13):
+        if regions_of(np.where(ground, 255, out).astype(np.uint8)).max() < most:
+            break
+        votes = [
+            soften(((labels == k) & ~ground).astype(np.float32), sigma) + 0.1 * (k == common)
+            for k in range(int(labels.max()) + 1)
+        ]
+        out = np.where(still, labels, np.stack(votes).argmax(0)).astype(labels.dtype)
+    return out
 
 
 def thin_out(
@@ -45,7 +63,7 @@ def thin_out(
     lies mostly within `keep` is never given up, whatever it costs. Returns the
     labels and the layers they should need.
     """
-    out = labels.copy()
+    out = _calm(labels, ground, keep).copy()
     n = out.size
     known: dict[tuple[int, int], float] = {}
     while True:
@@ -130,4 +148,4 @@ def fit_budget(sheet: Sheet, budget: float, focus: Arr | None = None) -> Sheet:
         axis=axis,
         keep=None if focus is None else focus > MARKED,
     )
-    return replace(sheet.with_labels(labels), features=features)
+    return sheet.with_labels(labels)

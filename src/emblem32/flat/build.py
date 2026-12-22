@@ -12,8 +12,7 @@ from PIL import Image
 
 from ..layers import Layer
 from ..shapes import SHAPE_IDS
-from .budget import fit_budget
-from .color import oklab
+from .budget import MARKED, fit_budget
 from .compose import Chains, Look, Problem, Stack, improve, settle
 from .draw import render
 from .mirror import center, even_out
@@ -61,6 +60,16 @@ class Settings:
             raise ValueError("detail must be between 0 and 1")
         if self.kind not in ("auto", "drawing", "photo", "scene"):
             raise ValueError("kind must be auto, drawing, photo or scene")
+        if self.box is not None:
+            if self.kind in ("drawing", "scene"):
+                raise ValueError(f"a subject box means nothing for a {self.kind}")
+            left, top, right, bottom = self.box
+            if not (0 <= left < right <= 1 and 0 <= top < bottom <= 1):
+                raise ValueError("the subject box must lie inside the picture")
+            if min(right - left, bottom - top) < 0.0799:
+                raise ValueError("the subject box must be at least 8 percent wide and high")
+            if (right - left) * (bottom - top) > 0.98:
+                raise ValueError("the subject box must leave some of the picture out")
         if self.effort not in _EFFORT:
             raise ValueError("effort must be quick or full")
         if not 0 <= self.seed < 2**32:
@@ -120,15 +129,28 @@ def make_sheet(image: Arr, settings: Settings) -> tuple[Sheet, str]:
         budget = room * (14 + 20 * settings.detail)
         tones = settings.colors - 1 if settings.colors else 4
         sheet = photo_sheet(
-            image, subject, tones=max(tones, 1), budget=budget, focus=focus, mirror=settings.mirror
+            image,
+            subject,
+            tones=tones,
+            most=settings.colors - 1 if settings.colors else None,
+            budget=budget,
+            focus=focus,
+            mirror=settings.mirror,
         )
     else:
+        keep = None if focus is None else focus > MARKED
         budget = room * (16 + 20 * settings.detail)
-        sheet = drawn_sheet(image, settings.colors or 8, flat=kind == "drawing")
+        sheet = drawn_sheet(
+            image,
+            settings.colors or 8,
+            most=settings.colors or None,
+            flat=kind == "drawing",
+            keep=keep,
+        )
         if settings.mirror is not False:
-            sheet = even_out(sheet)
-        sheet = fit_budget(sheet, budget, focus)
-    return center(replace(sheet, focus=focus)), kind
+            sheet = even_out(sheet, keep=keep)
+        sheet = replace(fit_budget(sheet, budget, focus), focus=focus)
+    return center(sheet), kind
 
 
 @cache
@@ -253,4 +275,4 @@ def draw_emblem(
     return Emblem(to_layers(stack, sheet), sheet, kind, time.perf_counter() - started)
 
 
-__all__ = ["Emblem", "Settings", "Spot", "draw_emblem", "looks_drawn", "make_sheet", "oklab"]
+__all__ = ["Emblem", "Settings", "Spot", "draw_emblem", "looks_drawn", "make_sheet"]

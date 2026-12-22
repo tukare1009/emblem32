@@ -125,7 +125,7 @@ def parser() -> argparse.ArgumentParser:
         action="append",
         default=[],
         metavar="X,Y[,RADIUS[,GAIN]]",
-        help="extra attention at this spot, in percent; repeatable",
+        help="extra attention at this spot, in percent; GAIN is 8 unless given; repeatable",
     )
     look.add_argument(
         "--no-faces", action="store_true", help="do not look for a face to zoom to and focus on"
@@ -250,7 +250,7 @@ def _draw_flat(args: argparse.Namespace, outdir: Path) -> int:
         kind=args.kind,
         mirror={"auto": None, "match": True, "free": False}[args.halves],
         box=args.subject,
-        spots=tuple(Spot(s.x / 100, s.y / 100, s.radius / 100) for s in args.focus),
+        spots=tuple(Spot(s.x / 100, s.y / 100, s.radius / 100, s.gain * 3 / 8) for s in args.focus),
         effort=args.effort,
         seed=args.seed,
     )

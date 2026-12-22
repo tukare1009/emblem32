@@ -12,6 +12,7 @@ from emblem32.focus import FeatureSpot, attention_map, face_spots, zoom_to_face
 from emblem32.simplify import (
     is_flat,
     load_image,
+    normalize,
     redraw_as_polygons,
     reduce_palette,
     square,
@@ -152,3 +153,12 @@ def test_a_face_that_fills_the_frame_is_not_cropped(
 ) -> None:
     monkeypatch.setattr(focus, "_find_face", lambda gray: (100, 100, 300, 300))
     assert zoom_to_face(scene) == (scene, 1.0)
+
+
+def test_sixteen_bit_grays_keep_their_range() -> None:
+    ramp = np.linspace(0, 65535, 64 * 64).reshape(64, 64).astype(np.uint16)
+    got = np.asarray(normalize(Image.fromarray(ramp)))[..., 0]
+    assert got[0, 0] == 0 and got[-1, -1] == 255
+    assert got[32, 0] == 128
+    plain = Image.fromarray(np.full((8, 8), 200, np.int32))  # 32-bit, but only 8 in use
+    assert np.asarray(normalize(plain)).max() == 200

@@ -48,6 +48,7 @@ class Step:
     height: float
     turn: int  # degrees, clockwise if positive
     flip: bool
+    whole: bool  # an upright square that covers the canvas; its exact numbers do not matter
     free: bool  # needs free scale: it is stretched out of its own proportions
     copy: int  # an earlier layer worth copying, or 0
     copy_color: bool  # and whether its color is right already
@@ -89,6 +90,9 @@ def steps(layers: list[Layer]) -> list[Step]:
                 height=_tidy(v.sy * 2 * CELLS),
                 turn=turn - 360 if turn > 180 else turn,
                 flip=v.flip,
+                whole=v.shape == "square-full"
+                and turn % 90 == 0
+                and bool((points.min(0) < -CELLS / 2).all() and (points.max(0) > CELLS / 2).all()),
                 free=abs(math.log(v.sx / v.sy / _OWN[v.shape])) > 0.04,
                 copy=source.layer if source else 0,
                 copy_color=bool(source and source.color == letter),
@@ -130,7 +134,7 @@ def _words(s: Step) -> _Words:
     where = f"Tools, row {s.row}, place {s.column}"
     if s.copy:
         where += f", or copy layer {s.copy}" + ("" if s.copy_color else " and recolor it")
-    if s.width > CELLS and s.height > CELLS:
+    if s.whole:
         return _Words(where, "fill the whole square, a little past its edges", "none", "center", "")
     size = f"{cells(s.width)} wide, {cells(s.height)} high"
     if s.turn:

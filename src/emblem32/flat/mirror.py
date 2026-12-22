@@ -6,7 +6,7 @@ import cv2
 import numpy as np
 
 from .color import oklab
-from .sheet import Arr, Sheet
+from .sheet import Arr, Sheet, ellipse, soften
 
 
 def find_axis(sheet: Sheet, need: float = 0.86) -> float | None:
@@ -29,11 +29,11 @@ def find_axis(sheet: Sheet, need: float = 0.86) -> float | None:
     return axis if best >= need else None
 
 
-def even_out(sheet: Sheet, keep: float = 0.0035) -> Sheet:
+def even_out(sheet: Sheet, least: float = 0.0035, keep: Arr | None = None) -> Sheet:
     """Make a nearly mirrored sheet exact, but keep what is lopsided on purpose.
 
     Differences thinner than a few pixels are drawing error. A solid one, such as the bent
-    tip of a hat, stays.
+    tip of a hat, stays, and so does a small one within `keep`.
     """
     axis = find_axis(sheet)
     if axis is None:
@@ -50,12 +50,13 @@ def even_out(sheet: Sheet, keep: float = 0.0035) -> Sheet:
         halves.append((float(((color[half] - source) ** 2).sum()), half))
     out = min(halves, key=lambda h: h[0])[1]
 
-    ellipse = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9))
     differs = (labels != labels[:, other]).astype(np.uint8)
     n, part, stats, _ = cv2.connectedComponentsWithStats(
-        cv2.morphologyEx(differs, cv2.MORPH_OPEN, ellipse)
+        cv2.morphologyEx(differs, cv2.MORPH_OPEN, ellipse(9))
     )
-    solid = np.isin(part, [i for i in range(1, n) if stats[i, 4] > keep * size * size])
+    solid = np.isin(part, [i for i in range(1, n) if stats[i, 4] > least * size * size])
+    if keep is not None:
+        solid |= (part > 0) & keep
     if solid.any():
         wide = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (15, 15))
         near = cv2.dilate(solid.astype(np.uint8), wide) > 0
@@ -80,23 +81,18 @@ def center(sheet: Sheet) -> Sheet:
         labels=sheet.labels[:, index],
         source=sheet.source[:, index],
         ground=moved(sheet.ground),
-        features=moved(sheet.features),
         focus=moved(sheet.focus),
         axis=axis,
     )
-
-
-def _blur(image: Arr, sigma: float) -> Arr:
-    return cv2.GaussianBlur(image, (0, 0), sigma)
 
 
 def _local_tone(light: Arr, mask: Arr) -> Arr:
     """Light and dark compared with what is near, so light from one side does not count."""
     size = light.shape[0]
     wide = size * 0.05
-    weight = np.maximum(_blur(mask, wide), 1e-3)
-    tone = _blur((light - _blur(light * mask, wide) / weight) * mask, size * 0.005)
-    spread = np.sqrt(_blur(tone * tone, wide) / weight)
+    weight = np.maximum(soften(mask, wide), 1e-3)
+    tone = soften((light - soften(light * mask, wide) / weight) * mask, size * 0.005)
+    spread = np.sqrt(soften(tone * tone, wide) / weight)
     return np.asarray(tone / (spread + 0.03) * mask)
 
 
@@ -120,6 +116,8 @@ def _best_column(tone: Arr, mask: Arr) -> tuple[float, float]:
     for twice in range(int(2 * middle) - quarter // 4, int(2 * middle) + quarter // 4 + 1):
         other = twice - x
         on = (other >= 0) & (other < quarter)
+        if not mask[:, on].any():
+            continue
         score = 0.4 * _overlap(mask[:, on], mask[:, other[on]])
         score += 0.6 * max(0.0, _alike(tone[:, on], tone[:, other[on]]))
         score -= 0.5 * float(mask[:, ~on].sum() / mask.sum())
@@ -164,7 +162,7 @@ def face_front(light: Arr, inside: Arr, *, sure: bool = False) -> Arr | None:
     flow.setPatchStride(4)
     flow.setVariationalRefinementAlpha(60)
     slide = flow.calc(picture, np.ascontiguousarray(picture[:, ::-1]), None)  # type: ignore[call-overload]
-    slide = _blur(slide, size * 0.03) / -2
+    slide = soften(slide, size * 0.03) / -2
     y, x = np.mgrid[:size, :size].astype(np.float32)
     read = np.stack([x, y], -1) + slide
 

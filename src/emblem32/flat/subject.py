@@ -15,7 +15,7 @@ import cv2
 import numpy as np
 
 from .color import oklab
-from .sheet import Arr
+from .sheet import Arr, ellipse
 
 MODEL_URL = "https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx"
 MODEL_SHA256 = "309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8"
@@ -29,9 +29,18 @@ def cache_dir() -> Path:
     return Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "emblem32"
 
 
-def model_path() -> Path | None:
+@cache
+def _sound(path: Path, size: int, changed: int, sha256: str) -> bool:
+    return hashlib.sha256(path.read_bytes()).hexdigest() == sha256
+
+
+def model_path(sha256: str = MODEL_SHA256) -> Path | None:
+    """The finder, if it is here and whole."""
     path = cache_dir() / "u2netp.onnx"
-    return path if path.is_file() else None
+    if not path.is_file():
+        return None
+    now = path.stat()
+    return path if _sound(path, now.st_size, now.st_mtime_ns, sha256) else None
 
 
 def fetch_model(url: str = MODEL_URL, sha256: str = MODEL_SHA256) -> Path:
@@ -46,10 +55,6 @@ def fetch_model(url: str = MODEL_URL, sha256: str = MODEL_SHA256) -> Path:
     part.write_bytes(data)
     part.replace(path)
     return path
-
-
-def _ellipse(size: int) -> Arr:
-    return cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (size, size))
 
 
 def _main_parts(mask: Arr, share: float) -> Arr:
@@ -97,8 +102,8 @@ def by_network(image: Arr, path: Path) -> Arr:
 
     mask = (sure > 0.5).astype(np.uint8)
     marks = np.where(mask > 0, cv2.GC_PR_FGD, cv2.GC_PR_BGD).astype(np.uint8)
-    marks[(cv2.erode(mask, _ellipse(13)) > 0) | (sure > 0.97)] = cv2.GC_FGD
-    marks[cv2.dilate(mask, _ellipse(13)) == 0] = cv2.GC_BGD
+    marks[(cv2.erode(mask, ellipse(13)) > 0) | (sure > 0.97)] = cv2.GC_FGD
+    marks[cv2.dilate(mask, ellipse(13)) == 0] = cv2.GC_BGD
     if (marks == cv2.GC_FGD).sum() > 50 and (marks == cv2.GC_BGD).sum() > 50:
         cut = _grab(cv2.bilateralFilter(small, 7, 30, 5), marks, 3)
         if (cut & mask).sum() > 0.85 * (cut | mask).sum():
@@ -125,8 +130,6 @@ def by_color(image: Arr, box: Box | None = None) -> tuple[Arr, float]:
         left, top, right, bottom = (round(np.clip(v, 0, 1) * size) for v in box)
         inside[:] = False
         inside[top:bottom, left:right] = True
-        if inside.sum() < 400 or (~inside).sum() < 400:
-            return np.ones(image.shape[:2], bool), 0.0
     cv2.setRNGSeed(1)
     _, which, centers = cv2.kmeans(  # type: ignore[call-overload]
         lab[~inside], 5, None, (3, 30, 1e-4), 3, cv2.KMEANS_PP_CENTERS
@@ -176,14 +179,16 @@ def find_subject(image: Arr, box: Box | None = None) -> Arr | None:
     path = model_path()
     if box is not None:
         mask, _ = by_color(image, box)
-    elif path is not None:
+        if not 0 < mask.mean() < 0.99:  # nothing stood out in there, so take all of it
+            h, w = image.shape[:2]
+            mask = np.zeros((h, w), bool)
+            left, top, right, bottom = box
+            mask[round(top * h) : round(bottom * h), round(left * w) : round(right * w)] = True
+        return mask
+    if path is not None:
         mask = by_network(image, path)
     else:
         mask, sure = by_color(image)
         if sure < 0.6:
             return None
-    return (
-        mask
-        if 0.10 < mask.mean() < 0.93 or (box is not None and 0.01 < mask.mean() < 0.99)
-        else None
-    )
+    return mask if 0.10 < mask.mean() < 0.93 else None

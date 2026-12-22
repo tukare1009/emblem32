@@ -9,7 +9,7 @@ from numba import njit, prange
 from .budget import MARKED, thin_out
 from .color import distance, oklab, unoklab
 from .mirror import average_halves, face_front
-from .sheet import SIZE, Arr, Sheet, feature_map, find_eyes, nearest, regions_of
+from .sheet import SIZE, Arr, Sheet, feature_map, find_eyes, nearest, regions_of, soften
 
 _CHROMA = np.array([1, 1.6, 1.6], np.float32)
 
@@ -51,17 +51,13 @@ def remove_texture(lab: Arr, size: float, rounds: int = 4) -> Arr:
     return guide
 
 
-def _soften(image: Arr, sigma: float) -> Arr:
-    return cv2.GaussianBlur(image, (0, 0), sigma)
-
-
 def _read(image: Arr, where: Arr) -> Arr:
     out: Arr = cv2.remap(image, where, None, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)  # type: ignore[call-overload]
     return out
 
 
-def _drop_specks(labels: Arr, lab: Arr, inside: Arr, least: float) -> Arr:
-    """Drop small regions unless they stand out strongly from what surrounds them."""
+def _drop_specks(labels: Arr, lab: Arr, inside: Arr, least: float, keep: Arr | None) -> Arr:
+    """Drop small regions unless they stand out strongly or lie within `keep`."""
     for _ in range(6):
         part = regions_of(labels)
         count = np.bincount(part.ravel())
@@ -72,6 +68,8 @@ def _drop_specks(labels: Arr, lab: Arr, inside: Arr, least: float) -> Arr:
                 break
             m = part == b
             if not (m & inside).any():
+                continue
+            if keep is not None and 2 * (m & keep).sum() > count[b] > 12:
                 continue
             ring = (cv2.dilate(m.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0) & ~m
             step = float(distance(np.median(lab[m], 0), np.median(lab[ring], 0)))
@@ -92,7 +90,7 @@ def _round_off(labels: Arr, inside: Arr, detail: Arr) -> Arr:
     votes = []
     for k in range(int(labels.max()) + 1):
         there = ((labels == k) & inside).astype(np.float32)
-        votes.append((1 - keep) * _soften(there, 6) + (0.05 + keep) * _soften(there, 1.2))
+        votes.append((1 - keep) * soften(there, 6) + (0.05 + keep) * soften(there, 1.2))
     out: Arr = np.where(inside, np.stack(votes).argmax(0), labels).astype(np.uint8)
     return out
 
@@ -118,13 +116,15 @@ def photo_sheet(
     subject: Arr,
     *,
     tones: int = 4,
+    most: int | None = None,
     budget: float = 20,
     focus: Arr | None = None,
     mirror: bool | None = None,
 ) -> Sheet:
     """A sheet from a square uint8 photograph and a mask of its subject.
 
-    `tones` is the number of colors in the subject; the ground has one more. `focus` is a
+    `tones` is the number of colors in the subject; the ground has one more, and very dark
+    eyes and marked spots may each add another unless `most` forbids it. `focus` is a
     (SIZE, SIZE) map, 1 where nothing is asked for and more where detail matters. `mirror`
     makes the two halves match; None does so for a subject seen from the front.
     """
@@ -144,6 +144,7 @@ def photo_sheet(
         if focus is not None:
             focus = _read(focus.astype(np.float32), read)
             focus = np.maximum(focus, focus[:, ::-1])
+    asked = focus
     keep = None if focus is None else focus > MARKED
     if axis is not None:
         raw, inside = average_halves(raw, inside, axis)
@@ -151,26 +152,26 @@ def photo_sheet(
         focus = eyes if focus is None else np.maximum(focus, eyes)
     # Spread the subject outwards first, so its outline is not blurred into the ground.
     lab = remove_texture(raw[nearest(inside)], 3.2)
+    if keep is not None:
+        lab[keep] = remove_texture(raw[nearest(inside)], 1.2, 2)[keep]
 
     # Stretch the subject's own lightness, and raise contrast at the size of a feature: an
     # eye is darker than the face around it, not than the picture.
     light, weight = lab[..., 0], inside.astype(np.float32)
     sigma = SIZE * 0.045
-    around = _soften(light * weight, sigma) / np.maximum(_soften(weight, sigma), 1e-3)
+    around = soften(light * weight, sigma) / np.maximum(soften(weight, sigma), 1e-3)
     low, high = np.percentile(light[inside], (2, 98))
     gain = np.clip(high - low, 0.58, 0.8) / max(high - low, 0.05)
     middle = np.clip((low + high) / 2, 0.42, 0.62)
     stretched = (light - (low + high) / 2) * gain + middle + 0.9 * min(gain, 1.6) * (light - around)
     lab[..., 0] = np.clip(stretched, 0.08, 0.97)
-    lab = np.stack([_soften(lab[..., i], 1.2) for i in range(3)], -1)
+    lab = np.stack([soften(lab[..., i], 1.2) for i in range(3)], -1)
 
     features = feature_map(raw[nearest(inside)][..., 0], inside)
     if focus is not None:
         features = np.minimum(features + (focus - 1) / 3, 1.5)
     light = lab[..., 0]
-    lab[..., 0] = np.clip(
-        light + 0.5 * features * (light - _soften(light, SIZE * 0.03)), 0.06, 0.98
-    )
+    lab[..., 0] = np.clip(light + 0.5 * features * (light - soften(light, SIZE * 0.03)), 0.06, 0.98)
 
     cv2.setRNGSeed(3)
     points = lab[inside] * _CHROMA
@@ -189,12 +190,18 @@ def photo_sheet(
         if len(dark) and broad and lowest > 0.2 and np.median(dark) < lowest - 0.07:
             ink = np.median(eyes[eyes[:, 0] <= dark[-1]], 0)
             centers = np.vstack([centers, ink * _CHROMA])
+    if keep is not None:
+        # Likewise for a marked spot that no tone comes near.
+        off = ((points[:, None] - centers) ** 2).sum(-1).min(1) ** 0.5
+        lost = points[(off > 0.16) & keep[inside]]
+        if len(lost) > 12:
+            centers = np.vstack([centers, np.median(lost, 0)])
     tones = len(centers)
     # A wide vote settles texture; near a feature a narrow one keeps its shape.
     gap = np.minimum(((lab[:, :, None] * _CHROMA - centers[None, None]) ** 2).sum(-1), 0.05)
     close = np.clip(features, 0, 1)
     votes = [
-        (1 - close) * _soften(gap[..., k], 4.5) + (0.3 + close) * _soften(gap[..., k], 1.4)
+        (1 - close) * soften(gap[..., k], 4.5) + (0.3 + close) * soften(gap[..., k], 1.4)
         for k in range(tones)
     ]
     labels = np.stack(votes).argmin(0).astype(np.uint8)
@@ -212,17 +219,18 @@ def photo_sheet(
                 out[k] = [min(np.median(lab[m][:, 0]) + lift, 0.97), *color[1:]]
         return np.asarray(out * np.array([1, 1.15, 1.15]), np.float64)
 
-    # Tones too close to tell apart at a glance become one.
-    while len(np.unique(labels[inside])) > 2:
+    # Tones too close to tell apart at a glance become one, and so do any beyond `most`.
+    most = most or tones
+    while (left := len(np.unique(labels[inside]))) > min(2, most):
         colors = colors_now()
         gap = distance(colors[:, None], colors[None])
         used = np.isin(np.arange(tones), labels[inside])
         gap[~used] = gap[:, ~used] = gap[np.diag_indices(tones)] = np.inf
         a, b = divmod(int(gap.argmin()), tones)
-        if gap[a, b] > 0.085:
+        if gap[a, b] > 0.085 and left <= most:
             break
         labels[labels == b] = a
-    labels = _drop_specks(labels[nearest(inside)], lab, inside, 0.0026)
+    labels = _drop_specks(labels[nearest(inside)], lab, inside, 0.0026, keep)
 
     weight = (1 + 3 * features) ** 0.6
     if focus is not None:
@@ -238,7 +246,7 @@ def photo_sheet(
         size_counts=0.6,
         keep=keep,
     )
-    smooth = [_soften(((labels == k) & inside).astype(np.float32), 2.2) for k in range(tones)]
+    smooth = [soften(((labels == k) & inside).astype(np.float32), 2.2) for k in range(tones)]
     labels = np.stack(smooth).argmax(0).astype(np.uint8)
     colors = colors_now()
     if not inside.all():
@@ -253,6 +261,6 @@ def photo_sheet(
         unoklab(colors),
         small,
         ground=~inside,
-        features=features,
+        focus=asked,
         axis=None if axis is None else axis / SIZE,
     ).with_labels(labels)

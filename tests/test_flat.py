@@ -10,7 +10,7 @@ import pytest
 from PIL import Image, ImageDraw, ImageFilter
 
 from emblem32 import cli
-from emblem32.flat import Settings, Spot, build, draw_emblem, mirror, search, subject
+from emblem32.flat import Settings, Spot, budget, build, draw_emblem, mirror, search, subject
 from emblem32.flat.budget import thin_out
 from emblem32.flat.compose import PAIR, POOL, Chains, Look, Problem, Stack, improve, settle
 from emblem32.flat.draw import render, svg
@@ -102,6 +102,67 @@ def test_progress_is_told_from_start_to_end() -> None:
     assert all(count >= 1 for _, count in told)
 
 
+@pytest.mark.parametrize("shift", [-0.12, 0.12])
+def test_a_mark_moves_with_a_face_that_is_brought_to_the_middle(shift: float) -> None:
+    size = 512
+    moved = face().transform(
+        (size, size), Image.Transform.AFFINE, (1, 0, -shift * size, 0, 1, 0), fillcolor="#20405c"
+    )
+    asked = Settings(
+        kind="photo",
+        mirror=True,
+        spots=(Spot(0.37 + shift, 0.42, 0.04),),
+        box=(max(0.0, 0.18 + shift), 0.13, min(1.0, 0.82 + shift), 0.9),
+    )
+    sheet, _ = build.make_sheet(np.asarray(photographed(moved)), asked)
+    assert sheet.focus is not None and sheet.axis == 0.5
+    pupil = np.zeros(sheet.labels.shape, bool)
+    pupil[int(0.42 * SIZE), int(0.37 * SIZE)] = pupil[int(0.42 * SIZE), int(0.63 * SIZE)] = True
+    assert (sheet.focus[pupil] > 2.5).all()
+
+
+@pytest.mark.parametrize("kind", ["drawing", "photo"])
+def test_a_small_marked_dot_survives_from_picture_to_emblem(kind: str) -> None:
+    image = Image.new("RGB", (512, 512), "#20405c")
+    draw = ImageDraw.Draw(image)
+    draw.ellipse((100, 60, 412, 460), fill="#c8742e")
+    draw.ellipse((174, 214, 186, 226), fill="#f4e8cf")  # one side only
+    picture = np.asarray(photographed(image) if kind == "photo" else image)
+    asked = replace(QUICK, kind=kind, mirror=None if kind == "drawing" else False)
+    asked = replace(asked, spots=(Spot(0.352, 0.43, 0.04),))
+    here = (slice(215, 226), slice(175, 186))
+    emblem = draw_emblem(picture, asked)
+    for drawn in (emblem.sheet.picture(512), render(emblem.layers)):
+        light = drawn.astype(int).sum(-1)
+        assert light[here].max() > light[190:250, 200:240].max() + 100
+
+
+@pytest.mark.parametrize("kind", ["drawing", "photo"])
+@pytest.mark.parametrize("colors", [2, 3, 5])
+def test_the_color_limit_holds(kind: str, colors: int) -> None:
+    image = face()
+    ImageDraw.Draw(image).arc((190, 330, 322, 400), 20, 160, fill="#1a1420", width=5)
+    picture = np.asarray(photographed(image) if kind == "photo" else image)
+    box = (0.18, 0.13, 0.82, 0.9) if kind == "photo" else None
+    sheet, _ = build.make_sheet(picture, Settings(kind=kind, colors=colors, box=box))
+    assert 2 <= len(sheet.palette) <= colors
+
+
+def test_a_fine_pattern_does_not_take_minutes(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Weighing thousands of pieces against each other did."""
+    weighed, real = [], budget.layers_needed
+
+    def counted(mask: Arr) -> float:
+        weighed.append(1)
+        return real(mask)
+
+    monkeypatch.setattr(budget, "layers_needed", counted)
+    y, x = np.mgrid[:512, :512] // 8
+    checks = np.where(((x + y) % 2 == 0)[..., None], (240, 220, 180), (40, 60, 90))
+    build.make_sheet(checks.astype(np.uint8), Settings(kind="drawing"))
+    assert len(weighed) < 2000
+
+
 def test_a_marked_place_weighs_more() -> None:
     sheet, _ = build.make_sheet(np.asarray(face()), replace(QUICK, spots=(Spot(0.37, 0.42),)))
     assert sheet.focus is not None
@@ -110,11 +171,28 @@ def test_a_marked_place_weighs_more() -> None:
 
 
 @pytest.mark.parametrize(
-    "wrong", [{"layers": 2}, {"layers": 40}, {"detail": 2}, {"kind": "x"}, {"effort": "x"}]
+    "wrong",
+    [
+        {"layers": 2},
+        {"layers": 40},
+        {"detail": 2},
+        {"kind": "x"},
+        {"effort": "x"},
+        {"seed": -1},
+        {"box": (0.4, 0.4, 0.45, 0.45)},
+        {"box": (0, 0, 1, 1)},
+        {"box": (0.6, 0.1, 0.4, 0.9)},
+    ],
 )
 def test_settings_that_make_no_sense_are_refused(wrong: dict[str, object]) -> None:
-    with pytest.raises(ValueError, match="must be"):
+    with pytest.raises(ValueError, match="must"):
         Settings(**wrong)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("kind", ["drawing", "scene"])
+def test_a_subject_box_needs_a_photograph(kind: str) -> None:
+    with pytest.raises(ValueError, match="means nothing"):
+        Settings(kind=kind, box=(0.1, 0.1, 0.9, 0.9))
 
 
 def test_ink_lines_and_shading_are_kept_apart() -> None:
@@ -205,7 +283,7 @@ def test_more_searching_never_loses_the_best_so_far() -> None:
         moves=40,
         on_round=lambda _, c: costs.append(c.cost.min()),
     )
-    assert costs[-1] < costs[0]
+    assert costs == sorted(costs, reverse=True) and costs[-1] < costs[0]
     stack = chains.best()
     tidy = settle(problem, stack)
     assert len(tidy.shape) == len(stack.shape)
@@ -309,6 +387,12 @@ def test_eyes_are_found_as_a_pair() -> None:
     assert focus == pytest.approx(focus[:, ::-1])
 
 
+def test_a_small_box_is_still_a_photograph() -> None:
+    settings = Settings(box=(0.6, 0.6, 0.68, 0.68))
+    _, kind = build.make_sheet(np.asarray(photographed(face())), settings)
+    assert kind == "photo"
+
+
 def test_a_box_says_where_the_subject_is() -> None:
     image = Image.new("RGB", (512, 512), "#305030")
     draw = ImageDraw.Draw(image)
@@ -339,7 +423,8 @@ def test_the_subject_finder_is_used_when_it_is_there(monkeypatch: pytest.MonkeyP
     monkeypatch.setattr(subject, "_network", lambda path: FakeNetwork())
     path = subject.cache_dir() / "u2netp.onnx"
     path.parent.mkdir(parents=True)
-    path.touch()
+    path.write_bytes(b"weights")
+    monkeypatch.setattr(subject, "model_path", lambda: path)
     mask = subject.find_subject(np.asarray(photographed(face())))
     assert mask is not None
     assert mask[256, 256] and not mask[20, 20]
@@ -353,9 +438,12 @@ def test_a_download_is_checked_before_it_is_kept(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="not the file"):
         subject.fetch_model(source.as_uri())
     assert subject.model_path() is None
-    kept = subject.fetch_model(source.as_uri(), hashlib.sha256(b"weights").hexdigest())
-    assert subject.model_path() == kept
+    right = hashlib.sha256(b"weights").hexdigest()
+    kept = subject.fetch_model(source.as_uri(), right)
+    assert subject.model_path(right) == kept
     assert kept.read_bytes() == b"weights"
+    kept.write_bytes(b"damaged!")
+    assert subject.model_path(right) is None
 
 
 # Small tools
@@ -400,6 +488,17 @@ def test_steps_say_what_to_set(layers: list[Layer]) -> None:
     assert last.turn == -10
     assert last.free and not left.free
     assert left.right - left.left == pytest.approx(left.width, abs=0.05)
+
+
+def test_only_a_plain_square_is_said_to_fill_the_canvas() -> None:
+    plain = Layer("square-full", 0.5, 0.5, 0.51, 0.51, 0.0, False, False, 1.0, (1, 2, 3))
+    huge = replace(plain, shape="half-heart", cx=0.65, sx=0.54, sy=1.15, theta=1.3)
+    turned = replace(plain, sx=0.9, sy=0.9, theta=0.5)
+    off = replace(plain, cx=0.9, sx=0.7)
+    assert [s.whole for s in steps([plain, huge, turned, off])] == [True, False, False, False]
+    written = text([plain, huge])
+    assert written.count("fill the whole square") == 1
+    assert "10.8 wide, 23.0 high" in written and "74\N{DEGREE SIGN} clockwise" in written
 
 
 def test_two_matching_sides_read_the_same() -> None:

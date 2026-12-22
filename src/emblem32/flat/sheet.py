@@ -25,7 +25,6 @@ class Sheet:
     palette: Arr  # (colors, 3) sRGB
     source: Arr  # (SIZE, SIZE, 3) uint8, the picture it was made from
     ground: Arr | None = None  # (SIZE, SIZE) bool, where the ground is, if that is known
-    features: Arr | None = None  # (SIZE, SIZE) 0..1, where small strong marks sit
     focus: Arr | None = None  # (SIZE, SIZE) extra weight, 1 where there is none
     axis: float | None = None  # x of the line the subject mirrors about, in canvas widths
     lopsided: bool = False  # mirrored, but with a part that is not
@@ -86,11 +85,11 @@ def ground_parts(parts: Arr) -> Arr:
     return out
 
 
-def _ellipse(size: int) -> Arr:
+def ellipse(size: int) -> Arr:
     return cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (size, size))
 
 
-def _soften(image: Arr, sigma: float) -> Arr:
+def soften(image: Arr, sigma: float) -> Arr:
     return cv2.GaussianBlur(image, (0, 0), sigma)
 
 
@@ -101,11 +100,11 @@ def feature_map(lightness: Arr, inside: Arr) -> Arr:
     padded = cv2.copyMakeBorder(inside.astype(np.uint8), 1, 1, 1, 1, cv2.BORDER_REPLICATE)
     depth = cv2.distanceTransform(padded, cv2.DIST_L2, 5)[1:-1, 1:-1]
     for s in (0.010, 0.016, 0.025):
-        step = _soften(lightness, s * size) - _soften(lightness, s * size * 2.2)
+        step = soften(lightness, s * size) - soften(lightness, s * size * 2.2)
         top = np.maximum(top, np.where(step < 0, -step, 0.6 * step))
     top *= np.clip(depth / (0.04 * size), 0, 1) * inside
     low, high = np.percentile(top[inside], (86, 99))
-    return _soften(np.clip((top - low) / (high - low + 1e-6), 0, 1), 0.008 * size)
+    return soften(np.clip((top - low) / (high - low + 1e-6), 0, 1), 0.008 * size)
 
 
 def find_eyes(light: Arr, inside: Arr, axis: float | None = None) -> Arr:
@@ -126,7 +125,7 @@ def find_eyes(light: Arr, inside: Arr, axis: float | None = None) -> Arr:
     deep = cv2.distanceTransform(inside.astype(np.uint8), cv2.DIST_L2, 5)
     strength, radius = np.zeros((size, size)), np.ones((size, size))
     for scale in (0.012, 0.018, 0.026):
-        darker = _soften(light, size * scale * 2.2) - _soften(light, size * scale)
+        darker = soften(light, size * scale * 2.2) - soften(light, size * scale)
         blob = np.maximum(darker, -0.7 * darker) * likely * (deep > size * scale * 2)
         radius = np.where(blob > strength, size * scale * 2, radius)
         strength = np.maximum(strength, blob)
@@ -153,12 +152,12 @@ def _strokes(lab: Arr, same: float = 0.11) -> tuple[Arr, Arr]:
     size = lab.shape[0]
     light = (np.clip(lab[..., 0], 0, 1) * 255).astype(np.uint8)
     w = round(size * 0.028) | 1
-    dip = cv2.morphologyEx(light, cv2.MORPH_BLACKHAT, _ellipse(w))
+    dip = cv2.morphologyEx(light, cv2.MORPH_BLACKHAT, ellipse(w))
 
     def lines(solid: int) -> tuple[Arr, Arr]:
         line = dip > 0.085 * 255
-        core = cv2.erode(line.astype(np.uint8), _ellipse(solid))
-        line &= cv2.dilate(core, _ellipse(w)) == 0  # a solid dark shape is not a line
+        core = cv2.erode(line.astype(np.uint8), ellipse(solid))
+        line &= cv2.dilate(core, ellipse(w)) == 0  # a solid dark shape is not a line
         line = _long(line, 0.035 * size, 12)
         if not line.any():
             return line, line
@@ -167,7 +166,7 @@ def _strokes(lab: Arr, same: float = 0.11) -> tuple[Arr, Arr]:
         span = np.zeros(lab.shape[:2])
         for i, weight in enumerate((1, 2.2, 2.2)):
             c = clean[..., i]
-            span += (cv2.dilate(c, _ellipse(7)) - cv2.erode(c, _ellipse(7))) ** 2 * weight
+            span += (cv2.dilate(c, ellipse(7)) - cv2.erode(c, ellipse(7))) ** 2 * weight
         drawn = line & (np.sqrt(span) < same) & (dip > 0.14 * 255)
         closed = cv2.morphologyEx(
             drawn.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8)
@@ -177,7 +176,7 @@ def _strokes(lab: Arr, same: float = 0.11) -> tuple[Arr, Arr]:
     wide, drawn = lines(w // 2 | 1)
     # A thin line is drawn a little heavier than it was, so it holds when seen small. One as
     # thick as an outline counts too, but only when it can be nothing but drawing.
-    drawn = cv2.dilate(drawn.astype(np.uint8), _ellipse(3)) > 0
+    drawn = cv2.dilate(drawn.astype(np.uint8), ellipse(3)) > 0
     more = lines((w // 2 | 1) + 2)[1]
     if more.any():
         wide |= cv2.dilate(more.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
@@ -191,11 +190,14 @@ def _long(mask: Arr, length: float, area: int = 0) -> Arr:
     return np.isin(part, keep)
 
 
-def _merge(lab: Arr, parts: Arr, stop: float, target: int, least: float) -> Arr:
+def _merge(
+    lab: Arr, parts: Arr, stop: float, target: int, least: float, keep: Arr | None = None
+) -> Arr:
     """Merge neighbors that have no real edge between them, cheapest pair first.
 
     An edge is judged a few pixels either side of the shared border, so the two ends of a
-    smooth gradient still count as one part.
+    smooth gradient still count as one part. Parts smaller than `least` always go, except
+    those within `keep`.
     """
     ids, parts = np.unique(parts, return_inverse=True)
     size = lab.shape[0]
@@ -204,7 +206,7 @@ def _merge(lab: Arr, parts: Arr, stop: float, target: int, least: float) -> Arr:
     area = np.bincount(parts.ravel(), minlength=n).astype(float)
     mean = np.stack([np.bincount(parts.ravel(), lab[..., i].ravel(), n) for i in range(3)], 1)
     mean /= area[:, None]
-    soft = _soften(lab, 1.2)
+    soft = soften(lab, 1.2)
     border: list[dict[int, tuple[float, int]]] = [{} for _ in range(n)]
     reach = 4
     for axis in (0, 1):
@@ -226,6 +228,9 @@ def _merge(lab: Arr, parts: Arr, stop: float, target: int, least: float) -> Arr:
             old = border[i].get(j, (0.0, 0))
             border[i][j] = border[j][i] = (old[0] + float(total), old[1] + int(count))
 
+    held = np.zeros(n, bool)
+    if keep is not None:
+        held = (np.bincount(parts.ravel(), keep.ravel(), n) > 0.5 * area) & (area > 12)
     alive = np.ones(n, bool)
     parent = list(range(n))
     left = n
@@ -235,6 +240,9 @@ def _merge(lab: Arr, parts: Arr, stop: float, target: int, least: float) -> Arr:
         apart = float(np.sqrt((((mean[u] - mean[v]) * WEIGHTS) ** 2).sum()))
         k = min(total / count, apart * 1.2 + 0.01)
         share = min(area[u], area[v]) / (size * size)
+        small = u if area[u] < area[v] else v
+        if held[small]:
+            return k
         if share < least:
             return float(k * 0.05 + share)
         return float(k * min(1.0, (share / 0.02) ** 0.25))
@@ -247,7 +255,8 @@ def _merge(lab: Arr, parts: Arr, stop: float, target: int, least: float) -> Arr:
         c, u, v, au, av = heapq.heappop(heap)
         if not alive[u] or not alive[v] or area[u] != au or area[v] != av:
             continue
-        if min(au, av) >= least * size * size and c > stop and left <= target:
+        small = u if au < av else v
+        if (min(au, av) >= least * size * size or held[small]) and c > stop and left <= target:
             break
         if area[u] < area[v]:
             u, v = v, u
@@ -278,7 +287,7 @@ def _resolve(lab: Arr, parts: Arr, fringe: Arr) -> Arr:
     core = np.where(fringe, -1, parts)
     best = np.full(parts.shape, np.inf, np.float32)
     out = parts.copy()
-    reach = _ellipse(7)
+    reach = ellipse(7)
     for i in range(int(parts.max()) + 1):
         m = core == i
         if m.sum() < 8:
@@ -301,7 +310,7 @@ def _shade(lab: Arr, parts: Arr, ground: Arr) -> tuple[Arr, dict[int, tuple[int,
     """
     out = parts.copy()
     kind: dict[int, tuple[int, bool]] = {}
-    light = _soften(lab[..., 0], 3)
+    light = soften(lab[..., 0], 3)
     new = int(parts.max()) + 1
     for i in range(int(parts.max()) + 1):
         m = parts == i
@@ -335,7 +344,7 @@ def _shade(lab: Arr, parts: Arr, ground: Arr) -> tuple[Arr, dict[int, tuple[int,
     return out, kind
 
 
-def _despeckle(labels: Arr, least: float) -> Arr:
+def _despeckle(labels: Arr, least: float, keep: Arr | None = None) -> Arr:
     for _ in range(4):
         parts = regions_of(labels)
         count = np.bincount(parts.ravel())
@@ -344,6 +353,8 @@ def _despeckle(labels: Arr, least: float) -> Arr:
             break
         for b in small[np.argsort(count[small])]:
             m = parts == b
+            if keep is not None and 2 * (m & keep).sum() > count[b] > 12:
+                continue
             ring = (cv2.dilate(m.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0) & ~m
             if ring.any():
                 labels[m] = np.bincount(labels[ring]).argmax()
@@ -386,10 +397,28 @@ def _palette(colors: Arr, area: Arr, k: int, same: float = 0.055) -> tuple[Arr, 
     return center[alive], index
 
 
-def drawn_sheet(image: Arr, colors: int = 8, *, flat: bool = True, parts: int = 24) -> Sheet:
+_OWN_INK = 0.12  # drawn lines this far from every other color get one of their own
+
+
+def _nearest_color(palette: Arr, color: Arr) -> tuple[int, float]:
+    gap = np.sqrt((((palette - color) * np.array([1, 1.6, 1.6])) ** 2).sum(1))
+    at = int(gap.argmin())
+    return at, float(gap[at])
+
+
+def drawn_sheet(
+    image: Arr,
+    colors: int = 8,
+    *,
+    most: int | None = None,
+    flat: bool = True,
+    parts: int = 24,
+    keep: Arr | None = None,
+) -> Sheet:
     """A sheet from drawn art, or (`flat=False`) from a painting or a scene with no one subject.
 
-    `image` is a square uint8 picture.
+    `image` is a square uint8 picture. Drawn lines may add a color to `colors` unless `most`
+    forbids it. Small parts within `keep`, a (SIZE, SIZE) mask, are not cleaned away.
     """
     least = 0.0007
     image = cv2.resize(image, (512, 512), interpolation=cv2.INTER_AREA)
@@ -426,7 +455,7 @@ def drawn_sheet(image: Arr, colors: int = 8, *, flat: bool = True, parts: int = 
     relief = np.clip(slope / (slope.max() + 1e-6) * 765, 0, 255).astype(np.uint8)
     basins = cv2.watershed(cv2.cvtColor(relief, cv2.COLOR_GRAY2BGR), seed.astype(np.int32).copy())
     basins = fill(basins, basins > 0)
-    part = _resolve(lab, _merge(lab, basins, 0.055, parts, least), ~calm)
+    part = _resolve(lab, _merge(lab, basins, 0.055, parts, least, keep), ~calm)
     part = np.unique(part, return_inverse=True)[1].reshape(size)
 
     kind: dict[int, tuple[int, bool]] = {}
@@ -448,17 +477,19 @@ def drawn_sheet(image: Arr, colors: int = 8, *, flat: bool = True, parts: int = 
         color[i] = [color[base][0] + step, *(color[base][1:] * (0.95 if shadow else 0.9))]
 
     palette, index = _palette(color, area, colors)
+    full = most is not None and len(palette) >= most
+    if ink is not None and full and _nearest_color(palette, dark)[1] > _OWN_INK:
+        palette, index = _palette(color, area, len(palette) - 1)  # leave a place for the lines
     if not flat:
         palette[:, 1:] *= 1.12
     labels = index[part]
     share = np.bincount(regions_of(labels).ravel())[regions_of(labels)]
     boost = np.where(share < 0.012 * labels.size, 1.5, 1.0).astype(np.float32)
-    votes = [_soften((labels == i) * boost, 1.3 if flat else 2.0) for i in range(len(palette))]
-    labels = _despeckle(np.stack(votes).argmax(0).astype(np.uint8), least * labels.size)
+    votes = [soften((labels == i) * boost, 1.3 if flat else 2.0) for i in range(len(palette))]
+    labels = _despeckle(np.stack(votes).argmax(0).astype(np.uint8), least * labels.size, keep)
     if ink is not None:
-        gap = np.sqrt((((palette - dark) * np.array([1, 1.6, 1.6])) ** 2).sum(1))
-        at = int(gap.argmin())
-        if gap[at] > 0.12:
+        at, gap = _nearest_color(palette, dark)
+        if gap > _OWN_INK:
             palette, at = np.vstack([palette, dark]), len(palette)
         labels = np.where(ink, at, labels).astype(np.uint8)
     source = cv2.resize(image, size, interpolation=cv2.INTER_AREA)
