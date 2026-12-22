@@ -2,6 +2,7 @@
 
 import json
 import threading
+from base64 import b64decode
 from collections.abc import Iterator
 from dataclasses import dataclass
 from http.client import HTTPConnection
@@ -19,6 +20,7 @@ from emblem32 import app as package
 from emblem32 import cli
 from emblem32.app import jobs, server
 from emblem32.app.store import BadRequest, Store, read_picture
+from emblem32.kinds import KINDS
 from emblem32.simplify import square, within_reason
 
 MINE = {"X-Emblem32": "1"}
@@ -173,6 +175,35 @@ def test_a_change_is_kept_beside_the_original(client: Client, scene: Image.Image
     assert client.json("PUT", f"/api/emblems/{key}", {"name": "mine"})["name"] == "mine"
     client.json("DELETE", f"/api/emblems/{key}")
     client.json("GET", f"/api/emblems/{key}", want=404)
+
+
+def test_a_draft_shows_what_a_build_would_aim_for(
+    client: Client, scene: Image.Image, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    key = client.json("POST", "/api/emblems", png(scene), 201)["id"]
+    seen = client.json("POST", f"/api/emblems/{key}/look", {})
+    assert seen["kind"] in KINDS and seen["lines"] == []
+    kind, data = seen["draft"].split(",")
+    assert kind == "data:image/png;base64"
+    assert Image.open(BytesIO(b64decode(data))).size == (1024, 1024)
+
+    # What cannot be drawn is said, not raised: the settings are still being chosen.
+    wrong = client.json("POST", f"/api/emblems/{key}/look", {"style": "art"})
+    assert "face" in wrong["wrong"] and "draft" not in wrong
+
+    begun, go = threading.Event(), threading.Event()
+
+    def slow(*_: object) -> None:
+        begun.set()
+        go.wait(20)
+        raise ValueError("enough")
+
+    monkeypatch.setattr(jobs, "draw_emblem", slow)
+    job = client.json("POST", f"/api/emblems/{key}/build", {}, 202)["job"]
+    assert begun.wait(20)
+    assert client.json("POST", f"/api/emblems/{key}/look", {}) == {"busy": True}
+    go.set()
+    assert b'"Enough."' in client.ask("GET", f"/api/jobs/{job}")[2]
 
 
 def test_a_build_can_be_stopped(

@@ -24,11 +24,14 @@ uv sync
 uv run emblem32 app
 ```
 
-The app opens in your browser. Drop in a picture, crop it, tap what must be kept, and watch
-the emblem being built. Then change colors, remove layers or build again, and follow the
-guide one layer at a time.
+The app opens in your browser. Drop in a picture, and half of it turns into a draft that
+follows every change you make. Crop it, tap what must be kept, and watch the emblem being
+built. Then take any layer in your hand to move, size or turn it, change colors, and follow
+the guide, which shows each move before you make it.
 
-![The app: the coyote emblem with its layers and colors](docs/images/app-emblem.webp)
+![The app, from a painting to the guide. The waiting is cut out](docs/images/app.webp)
+
+*Mona Lisa in the art style. The build is shown faster than it is: it took a minute and a half.*
 
 ![The guide on a phone, in the dark and the light theme](docs/images/app-phone.webp)
 

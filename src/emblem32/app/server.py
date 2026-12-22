@@ -15,6 +15,7 @@ import threading
 import time
 import traceback
 import webbrowser
+from base64 import b64encode
 from collections.abc import Callable
 from contextlib import suppress
 from http import HTTPStatus
@@ -27,19 +28,21 @@ from typing import Any, ClassVar
 from urllib.parse import parse_qs, unquote, urlsplit
 
 import cv2
+import numpy as np
 from PIL import Image
 
 from ..flat import Settings, Spot
 from ..flat.draw import render, svg, svg_path
-from ..flat.face import can_run, face_models, fetch_face_models
+from ..flat.face import BROWS, EYES, LIPS, OVAL, can_run, face_models, fetch_face_models
 from ..flat.guide import page, text
 from ..flat.outline import half_sizes
+from ..flat.sheet import Arr, Sheet
 from ..flat.subject import fetch_model, model_path
 from ..kinds import PALETTES
 from ..layers import MAX_LAYERS
 from ..shapes import SHAPES
 from ..simplify import cut, window
-from .jobs import Builder, Job, with_steps
+from .jobs import Builder, Busy, Job, with_steps
 from .store import LARGEST_FILE, BadRequest, Json, Store, unpack
 
 _TYPES = {
@@ -151,6 +154,18 @@ def read_settings(asked: Json) -> Settings:
         raise BadRequest(str(error)) from error
 
 
+def _smooth(sheet: Sheet, size: int = 1024) -> Arr:
+    """The draft, larger than it was worked out, with even edges instead of steps."""
+    best = np.full((size, size), -1.0, np.float32)
+    out = np.zeros((size, size, 3), np.uint8)
+    for i, color in enumerate(sheet.palette):
+        one = cv2.GaussianBlur((sheet.labels == i).astype(np.float32), (0, 0), 0.8)
+        one = cv2.resize(one, (size, size), interpolation=cv2.INTER_CUBIC)
+        here = one > best
+        best[here], out[here] = one[here], color.astype(np.uint8)
+    return out
+
+
 def scan_code(text: str) -> list[str]:
     """A QR code as rows of "1" for dark and "0" for light."""
     image = cv2.QRCodeEncoder.create().encode(text)
@@ -196,6 +211,7 @@ class Phone:
             self._server, self.key = None, ""
 
 
+_FEATURES = (OVAL, *EYES, *BROWS, LIPS)  # outlines shown on the picture
 Reply = tuple[int, str, bytes]
 
 
@@ -248,6 +264,28 @@ class App:
         settings = read_settings(asked)
         picture = cropped(self.store.picture(key), asked.get("crop") or {})
         return {"job": self.builder.add(Job(key, picture, settings, asked)).id}
+
+    def look(self, key: str, asked: Json) -> Json:
+        """The draft a build would aim for, and what was found in the picture."""
+        settings = read_settings(asked)
+        picture = cropped(self.store.picture(key), asked.get("crop") or {})
+        try:
+            seen = self.builder.look(picture, settings)
+        except (Busy, TimeoutError):
+            return {"busy": True}
+        except ValueError as error:
+            words = str(error)
+            return {"wrong": f"{words[:1].upper()}{words[1:]}."}
+        out = BytesIO()
+        Image.fromarray(_smooth(seen.sheet)).save(out, "PNG")
+        lines = [] if seen.face is None else [seen.face.points[g] for g in _FEATURES]
+        return {
+            "kind": seen.kind,
+            "glasses": seen.glasses,
+            "mustache": seen.mustache,
+            "lines": [np.round(line, 3).tolist() for line in lines],
+            "draft": "data:image/png;base64," + b64encode(out.getvalue()).decode(),
+        }
 
     def change(self, key: str, number: int, asked: Json) -> Json:
         changes: Json = {}
@@ -487,6 +525,7 @@ def handler_for(app: App) -> type[BaseHTTPRequestHandler]:
         ("PUT", one, lambda h, key: _json(app.store.rename(key, str(h._asked().get("name", ""))))),
         ("DELETE", one, Handler.remove),
         ("GET", one + "/picture", Handler.picture),
+        ("POST", one + "/look", lambda h, key: _json(app.look(key, h._asked()))),
         ("POST", one + "/build", lambda h, key: _json(app.build(key, h._asked()), 202)),
         ("PUT", number, lambda h, key, n: _json(app.change(key, int(n), h._asked()))),
         ("POST", number, lambda h, key, n: _json(app.edit(key, int(n), h._asked()), 201)),

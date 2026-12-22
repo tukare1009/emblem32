@@ -4,6 +4,7 @@ import { s } from "./dom.js";
 let shapes = {};
 export const setShapes = (all) => (shapes = all);
 export const shapeName = (id) => shapes[id].name;
+export const shapeHalf = (id) => shapes[id].half;
 
 export const rgb = (c) => `rgb(${c.map(Math.round).join(" ")})`;
 const place = (v) =>
@@ -123,16 +124,66 @@ export function shapePlain(id, attrs) {
     s("path", { d: shapes[id].path, transform: `scale(${w} ${h})`, "fill-rule": "evenodd" }));
 }
 
+/** Where a layer lies, as a style, so that it can glide. */
+export const lie = (v) => `translate(${v.cx * 1000}px, ${v.cy * 1000}px) rotate(${v.theta}rad) scale(${v.flip ? -v.sx : v.sx}, ${v.sy})`;
+
+/** The same turn, written so that getting there from another takes the short way round. */
+function nearest(turn, from) {
+  const round = 2 * Math.PI;
+  return from + ((((turn - from) % round) + 3 * Math.PI) % round) - Math.PI;
+}
+
+/** Put layers on a table that may have some already: what is there glides to its new place. */
+export function lay(inner, layers) {
+  const pieces = [...inner.querySelectorAll(".piece")];
+  layers.forEach((v, i) => {
+    const p = pieces[i] ?? inner.appendChild(s("path", { class: "piece", "fill-rule": "evenodd" }));
+    p.setAttribute("d", shapes[v.shape].path);
+    p.turn = nearest(v.theta, p.turn ?? v.theta);
+    p.style.transform = lie({ ...v, theta: p.turn });
+    p.style.fill = rgb(v.color);
+  });
+  pieces.slice(layers.length).forEach((p) => p.remove());
+}
+
 /** The layers in the square itself, with one held up by a yellow line. */
 export function picture(side, layers, held) {
   const { m, size } = table(side);
-  const inner = s("svg", { x: m, y: m, width: size, height: size, viewBox: "0 0 1000 1000" },
-    s("path", { d: "M0 0h1000v1000H0z" }), layers.map((v) => layerPath(v)));
+  const inner = s("svg", { class: "laid", x: m, y: m, width: size, height: size, viewBox: "0 0 1000 1000" }, s("path", { d: "M0 0h1000v1000H0z" }));
+  lay(inner, layers);
   if (held) {
     const edge = reach(held), thin = Math.min(edge.right - edge.left, edge.bottom - edge.top) * size < 28 ? " thin" : "";
     inner.append(layerPath(held, { fill: "none", class: `held${thin}` }), layerPath(held, { fill: "none", class: `held top${thin}` }));
   }
   return s("svg", { viewBox: `0 0 ${side} ${side}`, "aria-hidden": "true" }, inner);
+}
+
+/** What the layer in the hand can be taken by: corners and sides to size it, a stalk to turn it. */
+export function grips(side, v) {
+  const { size, at } = table(side), c = Math.cos(v.theta), n = Math.sin(v.theta);
+  const spot = (x, y) => [at(v.cx) + x * c - y * n, at(v.cy) + x * n + y * c];
+  const w = v.sx * size, t = v.sy * size, out = [];
+  if (v.sx > 0.5 && v.sy > 0.5) return out; // it covers everything, so there is no edge to take
+  for (const x of [-1, 1]) for (const y of [-1, 1]) out.push({ does: "size", x, y, at: spot(x * (w + 7), y * (t + 7)) });
+  if (t > 28) for (const x of [-1, 1]) out.push({ does: "size", x, y: 0, at: spot(x * (w + 7), 0) });
+  if (w > 28) for (const y of [-1, 1]) out.push({ does: "size", x: 0, y, at: spot(0, y * (t + 7)) });
+  // The stalk stands above the layer, or below it where above would be off the table.
+  const seen = (y) => spot(0, y).every((p) => p > 8 && p < side - 8), y = !seen(-t - 36) && seen(t + 36) ? 1 : -1;
+  out.push({ does: "turn", y, at: spot(0, y * (t + 36)), from: spot(0, y * (t + 7)) });
+  return out;
+}
+
+export function handles(side, v) {
+  const all = grips(side, v), box = all.filter((g) => g.x && g.y && g.does === "size").map((g) => g.at), turn = all.at(-1);
+  const out = s("svg", { class: "grips", viewBox: `0 0 ${side} ${side}`, "aria-hidden": "true" });
+  if (!all.length) return out;
+  const frame = `M${box[0]}L${box[1]}L${box[3]}L${box[2]}ZM${turn.from}L${turn.at}`;
+  out.append(s("path", { class: "under", d: frame }), s("path", { d: frame }));
+  for (const g of all) {
+    out.append(g.does === "turn" ? s("circle", { cx: g.at[0], cy: g.at[1], r: 6 })
+      : s("rect", { x: g.at[0] - 5, y: g.at[1] - 5, width: 10, height: 10, transform: `rotate(${(v.theta * 180) / Math.PI} ${g.at})` }));
+  }
+  return out;
 }
 
 /** The angle of a turn, as a dial. */

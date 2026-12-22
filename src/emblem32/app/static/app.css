@@ -112,6 +112,23 @@ ul, ol { list-style: none; padding: 0; }
 .split { position: absolute; width: 44px; margin-left: -22px; cursor: ew-resize; touch-action: none; }
 .split::before { content: ""; position: absolute; inset: 0 21px; background: #fff; outline: 1px solid #000; }
 .split::after { content: "\2190\2192"; position: absolute; top: 50%; left: 6px; width: 32px; background: #000; color: #fff; text-align: center; font: 12px/20px "B612 Mono"; outline: 1px solid #fff; }
+.split.peel::after { top: auto; bottom: 8px; }
+/* What was found in the picture, and beside it what the engine would aim for */
+#lines, #draft { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#lines path { fill: none; stroke: #fff; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+#lines path.under { stroke: #000; stroke-width: 3.5; }
+#draft { transition: opacity .15s; }
+#draft.stale { opacity: .45; }
+#draft img { position: static; width: 100%; height: 100%; display: block; }
+/* The layer in the hand can be taken by its corners, its sides and the stalk above it. */
+.stage .laid .piece { transition: transform .35s ease-in-out, fill .2s; }
+.stage.holding { touch-action: none; }
+.stage .held.hint { stroke: #000; stroke-width: 4; }
+.stage .held.top.hint { stroke: #fff; stroke-width: 1.5; }
+.stage .grips { pointer-events: none; }
+.stage .grips path { fill: none; stroke: var(--hand); stroke-dasharray: 3 3; }
+.stage .grips path.under { stroke: #000; stroke-dasharray: none; opacity: .5; }
+.stage .grips rect, .stage .grips circle { fill: var(--hand); stroke: #000; }
 .empty { position: absolute; display: grid; place-content: center; gap: 16px; text-align: center; padding: 24px; cursor: pointer; }
 .empty strong { font-size: 20px; line-height: 28px; font-weight: 400; }
 .dropping .empty, .dropping .window { outline: 3px solid var(--text); }
@@ -179,6 +196,12 @@ input.num:hover { border-color: var(--text); }
 .plate span { display: block; margin-top: 4px; font-size: 12px; line-height: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .plate button[aria-pressed="true"] .none, .plate button[aria-current] svg { outline: 2px solid var(--text); outline-offset: 2px; }
 .plate button:hover svg { outline: 1px solid var(--line-2); outline-offset: 2px; }
+.places { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 16px; margin-bottom: 16px; }
+.places label { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; min-width: 0; color: var(--text-2); }
+.places input.num { color: var(--text); flex: 0 1 7ch; width: 0; min-width: 4.5ch; }
+.act[aria-pressed="true"] { background: var(--text); color: var(--ground); }
+#found { margin-bottom: 8px; }
+#found .act { margin-left: auto; }
 .sizes + .act { margin-top: 16px; }
 .sizes { display: flex; align-items: flex-end; gap: 16px; }
 .sizes svg { display: block; }
@@ -197,6 +220,7 @@ input.num:hover { border-color: var(--text); }
 .slot.done svg { opacity: .3; }
 .slot.done b { text-decoration: line-through; }
 .slot:hover:not(.free) b { color: var(--text); }
+.slot.hint svg { box-shadow: 0 0 0 2px var(--text); }
 .slot[aria-current]:hover b { color: #000 !important; }
 
 /* Guide */
@@ -208,7 +232,8 @@ input.num:hover { border-color: var(--text); }
 .what { display: grid; grid-template-columns: 96px 1fr; gap: 16px; align-items: center; }
 .what h1 { font-size: 28px; line-height: 32px; margin: 0; }
 .what p { font-size: 16px; line-height: 24px; }
-.plain { border: 1px solid var(--line-2); }
+.plain { border: 1px solid var(--line-2); display: block; width: 100%; }
+.plain:hover { border-color: var(--text); }
 .plain svg { display: block; width: 100%; }
 .facts { display: grid; grid-template-columns: 72px 1fr; border-top: 1px solid var(--line); }
 .facts > * { border-bottom: 1px solid var(--line); min-height: 48px; min-width: 0; display: flex; flex-wrap: wrap; align-content: center; align-items: center; gap: 0 14px; }
@@ -336,3 +361,11 @@ progress { flex: 1; height: 4px; appearance: none; -webkit-appearance: none; bor
 progress::-webkit-progress-bar { background: var(--line); }
 progress::-webkit-progress-value { background: var(--text); }
 progress::-moz-progress-bar { background: var(--text); }
+
+/* From screen to screen the square and the strip hold still. */
+.stage { view-transition-name: stage; }
+#strip { view-transition-name: strip; }
+::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation-duration: .16s; }
+@media (prefers-reduced-motion: reduce) {
+  *, ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { transition: none !important; animation: none !important; }
+}

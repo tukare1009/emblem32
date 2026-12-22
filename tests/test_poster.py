@@ -126,6 +126,19 @@ def test_a_mustache_is_found_and_can_be_overruled(
     assert told == [True, False, True]
 
 
+@pytest.mark.parametrize("wish", [None, True, False])
+def test_a_look_tells_what_was_found(seen: Person, wish: bool | None) -> None:
+    look = build.look_at(seen[0], replace(ART, mustache=wish))
+    assert (look.kind, look.face, look.glasses, look.mustache) == (
+        "face",
+        seen[1],
+        False,
+        bool(wish),
+    )
+    clean = build.look_at(seen[0], Settings(kind="face"))
+    assert clean.face is seen[1] and len(clean.sheet.palette) > 5
+
+
 def test_glasses_are_two_whole_rings_on_top(seen: Person, monkeypatch: pytest.MonkeyPatch) -> None:
     assert poster_sheet(*seen).marks == ()
     image, face, parts = with_glasses(seen)

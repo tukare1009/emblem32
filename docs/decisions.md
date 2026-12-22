@@ -83,3 +83,7 @@ A mustache is found by weighing three signs: hair as the network names it, darkn
 ## Fetching the finder
 
 **If Python does not know a certificate, the system's curl is asked.** Windows adds a root certificate only when one of its own programs first needs it, so Python can refuse a site that is fine. Checking is never turned off, and the file must have the right SHA-256 either way.
+
+## The app shows a draft
+
+Before a build the app shows the flat drawing the engine would aim for, about a second after any change of the crop or the settings. A build takes up to two minutes, and most of what goes wrong is decided in that drawing: a wrong subject, a stray patch, a face not found. The engine does one thing at a time, in one thread, since its parallel parts must not be entered twice; so there is no draft during a build. For the art style it is the middle one of the nine drafts a build compares, so the result can differ a little.

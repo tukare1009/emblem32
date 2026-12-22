@@ -22,7 +22,7 @@ from .mirror import center, even_out
 from .outline import coverage
 from .photo import photo_sheet
 from .portrait import portrait_sheet
-from .poster import best_poster, value
+from .poster import best_poster, poster_sheet, value
 from .sheet import SIZE, Arr, Sheet, drawn_sheet
 from .subject import Box, find_subject
 
@@ -204,6 +204,34 @@ def make_sheet(image: Arr, settings: Settings) -> tuple[Sheet, str]:
             sheet = even_out(sheet, keep=keep)
         sheet = replace(fit_budget(sheet, budget, focus), focus=focus)
     return center(sheet), kind
+
+
+@dataclass(frozen=True)
+class Seen:
+    """What a build would aim for, before any shape is placed."""
+
+    sheet: Sheet
+    kind: str
+    face: Face | None = None
+    glasses: bool = False
+    mustache: bool = False
+
+
+def look_at(image: Image.Image | Arr, settings: Settings) -> Seen:
+    """What the engine sees in a picture, in about a second. A build of an art emblem
+    compares several drafts; this is the middle one."""
+    pixels = np.asarray(image.convert("RGB") if isinstance(image, Image.Image) else image)
+    if settings.style != "art":
+        sheet, kind = make_sheet(pixels, settings)
+        person = _person(pixels, settings) if kind == "face" else None
+        return Seen(sheet, kind, person[0] if person else None)
+    person = _person(pixels, settings)
+    assert person is not None  # it is an error in this style
+    face, parts, models = person
+    found = has_mustache(pixels, face, models)
+    drawn = found if settings.mustache is None else settings.mustache
+    sheet = poster_sheet(pixels, face, parts, settings.palette, drawn, 0.45, 0.045)
+    return Seen(sheet, "face", face, bool(sheet.marks), drawn)
 
 
 @cache
@@ -392,4 +420,13 @@ def _poster(
     return Emblem(to_layers(stack, sheet), sheet, "face", time.perf_counter() - started)
 
 
-__all__ = ["Emblem", "Settings", "Spot", "draw_emblem", "looks_drawn", "make_sheet"]
+__all__ = [
+    "Emblem",
+    "Seen",
+    "Settings",
+    "Spot",
+    "draw_emblem",
+    "look_at",
+    "looks_drawn",
+    "make_sheet",
+]
