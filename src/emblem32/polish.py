@@ -2,13 +2,14 @@
 
 import math
 from collections.abc import Callable, Sequence
+from dataclasses import replace
 
 import torch
 import torch.nn.functional as F
 from torch import Tensor
 
 from .arrays import Array
-from .layers import LUMINANCE, LUMINANCE_WEIGHT, MAX_SIZE, MIN_SIZE, Layer, as_color
+from .layers import LUMINANCE, LUMINANCE_WEIGHT, MAX_SIZE, MIN_SIZE, Layer, as_color, layer_alpha
 from .perceptual import DinoDistance
 from .raster import crisp_alpha, flat_tensor, image_tensor, soft_alpha, to_params
 from .shapes import SHAPE_IDS
@@ -39,6 +40,8 @@ def gradient_polish(
     loss is weighted color and luminance error, edge mismatch, two blurred copies of
     the color error and, if given, a DINOv2 feature distance.
     """
+    if any(layer.outline for layer in layers):
+        raise ValueError("gradient polish only handles filled shapes")
     device = textures.device
     n = len(layers)
     texture = textures[[SHAPE_IDS.index(layer.shape) for layer in layers]]
@@ -132,7 +135,11 @@ def _stack_error(
 ) -> Callable[[Sequence[int]], float]:
     """Render each layer once; the result scores any order or subset of them."""
     device = textures.device
-    alphas = crisp_alpha(to_params(layers, device), textures, res)
+    filled = [replace(layer, outline=False) for layer in layers]
+    alphas = crisp_alpha(to_params(filled, device), textures, res)
+    for i, layer in enumerate(layers):
+        if layer.outline:  # the final refinement may add these; only the reference draws them
+            alphas[i] = flat_tensor(layer_alpha(layer, res), device)[:, 0]
     colors = torch.tensor([list(layer.color) for layer in layers], device=device)
     goal, pixel_weight = flat_tensor(target, device), flat_tensor(weight, device)
 

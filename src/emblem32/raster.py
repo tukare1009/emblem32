@@ -107,6 +107,9 @@ def soft_alpha(
 
 
 def to_params(layers: list[Layer], device: torch.device) -> Tensor:
+    """Parameter rows. They have no column for outline mode, so such layers are refused."""
+    if any(layer.outline for layer in layers):
+        raise ValueError("the batched rasterizer only draws filled shapes")
     rows = [
         [
             SHAPE_IDS.index(layer.shape),

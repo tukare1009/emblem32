@@ -166,3 +166,35 @@ def test_reorder_and_prune(textures: Tensor) -> None:
     # The large hidden layer goes; the small one is protected.
     assert prune(stack, textures, goal, ONES, 48) == [square, glint, disc, star]
     assert len(solve_colors(stack, goal, 48, ONES)) == 3
+
+
+def test_reorder_and_prune_draw_outlines_as_outlines(textures: Tensor) -> None:
+    square = Layer("square-full", 0.5, 0.5, 0.5, 0.5, 0.0, color=(30.0, 60.0, 90.0))
+    disc = Layer("full-circle", 0.5, 0.5, 0.2, 0.2, 0.0, color=(240.0, 200.0, 40.0))
+    ring = replace(disc, sx=0.35, sy=0.35, outline=True, color=(200.0, 20.0, 20.0))
+    stack = [square, disc, ring]
+    goal = render_layers(stack, 48)
+    # Drawn as a filled disc, the ring would hide the disc and be moved beneath it.
+    assert reorder(stack, textures, goal, ONES, 48) == stack
+    assert prune(stack, textures, goal, ONES, 48) == stack
+
+
+def test_filled_only_steps_refuse_outlines(textures: Tensor) -> None:
+    square = Layer("square-full", 0.5, 0.5, 0.5, 0.5, 0.0)
+    stack = [square, replace(square, sx=0.2, outline=True)]
+    with pytest.raises(ValueError, match="filled"):
+        raster.to_params(stack, CPU)
+    with pytest.raises(ValueError, match="filled"):
+        gradient_polish(
+            stack, textures, np.zeros((48, 48, 3), np.float32), ONES, 48, torch.Generator()
+        )
+
+
+def test_outlines_reach_a_torch_build() -> None:
+    square = Layer("square-full", 0.5, 0.5, 0.5, 0.5, 0.0, color=(30.0, 60.0, 90.0))
+    ring = Layer("full-circle", 0.5, 0.5, 0.35, 0.35, 0.0, outline=True, color=(240.0, 200.0, 40.0))
+    target = render_layers([square, ring], 48)
+    config = replace(QUICK, outlines=True, refine_pass_steps=150)
+    layers, canvas = search(target, config, BUDGET)
+    assert any(layer.outline for layer in layers)
+    np.testing.assert_array_equal(canvas, render_layers(layers, 48))
