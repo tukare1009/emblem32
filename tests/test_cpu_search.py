@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 
 from emblem32.arrays import Array
-from emblem32.cpu_search import refine_stack, search, solve_colors
+from emblem32.cpu_search import _score_in_stack, refine_stack, search, solve_colors
 from emblem32.layers import (
     MAX_LAYERS,
     MIN_TRANSLUCENT_SIZE,
@@ -133,6 +133,76 @@ def test_refining_never_makes_the_error_worse(target: Array) -> None:
     before = full_error(canvas, target, weight)
     refined = refine_stack(layers, target, QUICK, random.Random(0), weight)
     assert full_error(render_layers(refined, 48), target, weight) <= before * (1 + 1e-6)
+
+
+def test_solve_colors_weights_pixels_once() -> None:
+    # One color for two halves: the best is their weighted mean, 1 to 3 here.
+    goal = np.zeros((32, 32, 3), dtype=np.float32)
+    goal[:16] = 200.0
+    weight = np.ones((32, 32, 1), dtype=np.float32)
+    weight[:16] = 3.0
+    (solved,) = solve_colors([background(goal)], goal, 32, weight)
+    assert solved.color == pytest.approx((150.0, 150.0, 150.0), abs=0.1)
+
+
+def translucent_stack() -> list[Layer]:
+    return [
+        Layer("square-full", 0.5, 0.5, 0.5, 0.5, 0.0, color=(60.0, 90.0, 120.0)),
+        Layer("full-circle", 0.4, 0.5, 0.35, 0.35, 0.0, color=(200.0, 150.0, 100.0)),
+        Layer("square-full", 0.6, 0.5, 0.3, 0.3, 0.3, opacity=0.5, color=(90.0, 40.0, 220.0)),
+        Layer("pyramid", 0.5, 0.6, 0.35, 0.3, 0.5, opacity=0.75, color=(30.0, 180.0, 60.0)),
+    ]
+
+
+def random_weight() -> Array:
+    return np.random.default_rng(2).uniform(0.2, 5.0, (48, 48, 1)).astype(np.float32)
+
+
+def test_score_in_stack_agrees_with_rendering_the_whole_stack(target: Array) -> None:
+    stack, weight = translucent_stack(), random_weight()
+    black = [replace(layer, color=(0.0, 0.0, 0.0)) for layer in stack]
+    below = render_layers(stack[:1], 48)
+    above = render_layers([black[0], *stack[2:]], 48)
+    through = (1 - layer_alpha(stack[2], 48)) * (1 - layer_alpha(stack[3], 48))
+    error, color = _score_in_stack(below, above, through, target, stack[1], 48, weight)
+
+    def whole(rgb: Array) -> float:
+        layer = replace(stack[1], color=(float(rgb[0]), float(rgb[1]), float(rgb[2])))
+        return full_error(render_layers([stack[0], layer, *stack[2:]], 48), target, weight)
+
+    assert error == pytest.approx(whole(color), rel=1e-4)
+    for channel in range(3):
+        for step in (-3.0, 3.0):
+            nudged = color.copy()
+            nudged[channel] += step
+            assert whole(nudged) > error
+
+
+def test_refining_a_perfect_stack_keeps_its_colors() -> None:
+    # Each color is solved with the layers above in place, so any mistake in how
+    # those are combined shows up as a wrong color.
+    stack = translucent_stack()
+    goal = render_layers(stack, 48)
+    config = replace(QUICK, refine_pass_steps=0)
+    copies = [replace(layer) for layer in stack]
+    refined = refine_stack(copies, goal, config, random.Random(0), random_weight())
+    for layer, truth in zip(refined, stack, strict=True):
+        assert layer.color == pytest.approx(truth.color, abs=0.1)
+
+
+def test_only_the_allowed_shapes_are_used(target: Array) -> None:
+    allowed = ["heart", "pyramid"]
+    layers, _ = search(target, replace(QUICK, shapes=allowed))
+    assert {layer.shape for layer in layers[1:]} <= set(allowed)
+    for bad in ([], ["treyarch"]):
+        with pytest.raises(ValueError, match="shapes"):
+            SearchConfig(shapes=bad)
+
+
+@pytest.mark.parametrize("res", [15, 513, 100_000])
+def test_resolution_is_limited(res: int) -> None:
+    with pytest.raises(ValueError, match="between 16 and 512"):
+        SearchConfig(res=res)
 
 
 def test_mutations_stay_in_bounds() -> None:

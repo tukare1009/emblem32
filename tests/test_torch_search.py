@@ -15,7 +15,7 @@ from emblem32.focus import FeatureSpot
 from emblem32.layers import Layer, SearchConfig, background, render_layers, score
 from emblem32.polish import gradient_polish, prune, reorder
 from emblem32.shapes import SHAPE_IDS, render_mask
-from emblem32.torch_search import Scorer, TorchConfig, search
+from emblem32.torch_search import Scorer, TorchConfig, _Build, search
 
 CPU = torch.device("cpu")
 QUICK = SearchConfig(layers=6, res=48, refine_passes=1, refine_pass_steps=5)
@@ -198,3 +198,72 @@ def test_outlines_reach_a_torch_build() -> None:
     layers, canvas = search(target, config, BUDGET)
     assert any(layer.outline for layer in layers)
     np.testing.assert_array_equal(canvas, render_layers(layers, 48))
+
+
+def a_build(goal: Array, layers: int) -> _Build:
+    config = SearchConfig(layers=layers, res=goal.shape[0])
+    weight = np.ones((config.res, config.res, 1), dtype=np.float32)
+    return _Build(goal, weight, config, replace(BUDGET, micro_polish=False), CPU, None, None)
+
+
+def eye() -> tuple[list[Layer], Array]:
+    """A dark disc on a pale one, which a search that only adds on top cannot find."""
+    pale = Layer("full-circle", 0.5, 0.5, 0.27, 0.27, 0.0, color=(240.0, 230.0, 210.0))
+    dark = replace(pale, sx=0.2, sy=0.2, color=(20.0, 20.0, 30.0))
+    square = Layer("square-full", 0.5, 0.5, 0.5, 0.5, 0.0, color=(60.0, 110.0, 130.0))
+    stack = [square, pale, dark]
+    return stack, render_layers(stack, 64)
+
+
+def test_a_dark_mark_gets_a_light_underlay_beneath_it() -> None:
+    (_, pale, dark), goal = eye()
+    build = a_build(goal, layers=3)  # exactly room for the pair
+    assert build._commit_with_underlay(replace(dark), goal, 0.45)
+    _, under, over = build.layers
+    assert (under.sx, over.sx) == pytest.approx((pale.sx, dark.sx))
+    assert sum(under.color) > sum(over.color) + 60.0
+    assert over.color == pytest.approx(dark.color, abs=5.0)
+    np.testing.assert_array_equal(build.canvas, render_layers(build.layers, 64))
+
+
+def test_an_underlay_never_exceeds_the_layer_limit() -> None:
+    (_, _, dark), goal = eye()
+    build = a_build(goal, layers=2)
+    build._commit_with_underlay(replace(dark), goal, 0.45)
+    assert len(build.layers) <= 2
+
+
+def test_micro_polish_is_kept_only_when_it_helps() -> None:
+    (square, _, dark), _ = eye()
+    goal = render_layers([square, dark], 64)
+    build = a_build(goal, layers=3)
+    build.budget = replace(BUDGET, micro_polish=True)
+    build.canvas = render_layers([square], 64)
+    near = replace(dark, cx=0.53, cy=0.48)
+    polished = build._micro_polish(near, goal)
+    before, after = (build._reference_score(a, goal)[0] for a in (near, polished))
+    assert after < 0.7 * before
+    # Nothing can improve on the layer the goal was drawn with.
+    assert build._micro_polish(dark, goal) is dark
+
+
+def test_gradient_polish_keeps_translucent_layers_translucent(textures: Tensor) -> None:
+    square = Layer("square-full", 0.5, 0.5, 0.5, 0.5, 0.0, color=(30.0, 60.0, 90.0))
+    glass = Layer("full-circle", 0.5, 0.5, 0.3, 0.3, 0.0, opacity=0.5, color=(230.0, 190.0, 40.0))
+    goal = render_layers([square, glass], 48)
+    start = [replace(square), replace(glass)]
+    polished = gradient_polish(
+        start, textures, goal, ONES, 48, torch.Generator().manual_seed(0), iters=100
+    )
+    # If opacity were ignored, the color would move to the blend, about (130, 125, 65).
+    assert polished[1].color == pytest.approx(glass.color, abs=12.0)
+    assert polished[1].opacity == 0.5
+
+
+@pytest.mark.parametrize("builder", ["greedy", "structure"])
+def test_only_the_allowed_shapes_are_used(target: Array, builder: str) -> None:
+    allowed = ["heart", "pyramid"]
+    config = replace(QUICK, shapes=allowed, builder=builder, refine_pass_steps=20)
+    layers, _ = search(target, config, BUDGET, spots=[FeatureSpot(50, 42)])
+    assert len(layers) > 1
+    assert {layer.shape for layer in layers[1:]} <= set(allowed)
