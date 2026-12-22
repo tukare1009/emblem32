@@ -12,10 +12,12 @@ image is cropped square and reduced to a few solid regions, and the search match
 that copy.
 
 - Art that is already flat, meaning at least 65% of its pixels have almost no
-  gradient, only has its palette reduced.
+  gradient, only has its palette reduced, to 16 colors.
 - Anything else is redrawn as polygons: bilateral and mean-shift smoothing, a
-  k-means palette, then each region's outline simplified with Douglas-Peucker and
+  k-means palette of 14 colors, then each region's outline simplified with Douglas-Peucker and
   painted large to small.
+
+`--colors` sets the number of colors for either case.
 
 If DINOv2 is available, its attention map marks what matters. There, colors count
 for more in the palette, small regions survive and outlines keep more points. The

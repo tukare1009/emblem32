@@ -1,6 +1,7 @@
 """Image in, emblem out: flatten, build one or more attempts, keep the best, export."""
 
 import math
+import re
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
@@ -13,15 +14,20 @@ from PIL import Image
 from . import cpu_search
 from .arrays import Array, to_array, to_image
 from .export import write_build
-from .focus import FeatureSpot, attention_map, face_spots, zoom_to_face
+from .focus import MAX_WEIGHT, FeatureSpot, attention_map, face_spots, zoom_to_face
 from .layers import Layer, SearchConfig, render_layers
-from .simplify import is_flat, load_image, redraw_as_polygons, reduce_palette, square
+from .simplify import is_flat, load_image, normalize, redraw_as_polygons, reduce_palette, square
 
 if TYPE_CHECKING:
     from .judge import Models
     from .torch_search import TorchConfig
 
 Log = Callable[[str], None]
+
+POLYGON_COLORS = 14
+PALETTE_COLORS = 16
+MAX_SEED = 2**32 - 1
+ATTEMPT_NAME = re.compile(r"attempt_\d+_seed\d+(_structure|_greedy)?\.png")
 
 
 @dataclass
@@ -33,7 +39,9 @@ class Options:
     seed: int = 0
     best_of: int = 1
     builder: str = "auto"  # torch engine: structure, greedy, or auto to alternate
-    colors: int = 14  # flatten to this many colors first; 0 matches the raw image
+    # Flatten to this many colors first; 0 matches the raw image. None picks
+    # POLYGON_COLORS or PALETTE_COLORS, depending on how the image is flattened.
+    colors: int | None = None
     simplify: str = "auto"  # polygons, palette, or auto to choose by image
     simplify_candidates: int = 4  # with models: redraw this often and keep the best
     edge_weight: float = 3.5
@@ -56,7 +64,12 @@ class Options:
                 raise ValueError(f"{name} must be one of {', '.join(allowed)}")
         if self.best_of < 1:
             raise ValueError("best_of must be at least 1")
-        if self.colors != 0 and not 2 <= self.colors <= 256:
+        if not 0 <= self.seed <= MAX_SEED:
+            raise ValueError(f"seed must be between 0 and {MAX_SEED}")
+        # Written so that NaN, which fails every comparison, is refused too.
+        if not 0.0 <= self.edge_weight <= MAX_WEIGHT:
+            raise ValueError(f"edge_weight must be between 0 and {MAX_WEIGHT:g}")
+        if self.colors not in (None, 0) and not 2 <= self.colors <= 256:
             raise ValueError("colors must be 0, or between 2 and 256")
 
 
@@ -111,12 +124,12 @@ def _flatten(
     if mode == "auto":
         mode = "palette" if is_flat(reference) else "polygons"
     if mode == "palette":
-        return reduce_palette(reference, max(options.colors, 16))
+        return reduce_palette(reference, options.colors or PALETTE_COLORS)
+    colors = options.colors or POLYGON_COLORS
     count = max(options.simplify_candidates, 1) if models else 1
     saliency = models.saliency if models else None
     candidates = [
-        redraw_as_polygons(reference, options.colors, seed * 997 + i, saliency)
-        for i in range(count)
+        redraw_as_polygons(reference, colors, seed * 997 + i, saliency) for i in range(count)
     ]
     if models is None or count == 1:
         return candidates[0]
@@ -133,9 +146,7 @@ def build(
 ) -> Result:
     """Build an emblem for an image and, if `outdir` is given, write its files there."""
     options = options or Options()
-    reference = square(
-        image.convert("RGB") if isinstance(image, Image.Image) else load_image(image)
-    )
+    reference = square(normalize(image) if isinstance(image, Image.Image) else load_image(image))
     out = Path(outdir) if outdir is not None else None
     if out is not None:
         out.mkdir(parents=True, exist_ok=True)
@@ -186,6 +197,8 @@ def build(
             attempt.blend = pixel_score(canvas, target, weight)
             attempt.scores = (attempt.blend,)
         attempts.append(attempt)
+        if number == 0 and out is not None:
+            _clear_attempts(out)
         if options.best_of > 1:
             log("  scores (lower is better): " + ", ".join(f"{s:.4f}" for s in attempt.scores))
             if out is not None:
@@ -208,6 +221,18 @@ def build(
         reference=reference,
         target=winner.flattened,
     )
+
+
+def _clear_attempts(outdir: Path) -> None:
+    """Remove an earlier build's attempts, and their folder if nothing else is in it."""
+    folder = outdir / "attempts"
+    if not folder.is_dir():
+        return
+    for path in list(folder.iterdir()):
+        if ATTEMPT_NAME.fullmatch(path.name):
+            path.unlink()
+    if not any(folder.iterdir()):
+        folder.rmdir()
 
 
 def _rmse(canvas: Array, target: Array) -> float:

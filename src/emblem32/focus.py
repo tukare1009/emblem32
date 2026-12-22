@@ -10,6 +10,7 @@ from PIL import Image, ImageFilter
 
 from .arrays import Array
 
+MAX_WEIGHT = 1000.0  # beyond this, one area would drown out the rest of the image
 FACE_SHARE = 0.42  # face height as a share of the frame after zooming
 
 
@@ -22,6 +23,17 @@ class FeatureSpot:
     radius: float = 6.0
     gain: float = 8.0
 
+    def __post_init__(self) -> None:
+        # Written so that NaN, which fails every comparison, is refused too.
+        for name, low, high in (
+            ("position", 0.0, 100.0),
+            ("radius", 0.1, 100.0),
+            ("gain", 0.0, MAX_WEIGHT),
+        ):
+            values = (self.x, self.y) if name == "position" else (getattr(self, name),)
+            if not all(low <= value <= high for value in values):
+                raise ValueError(f"a spot's {name} must be between {low:g} and {high:g}")
+
     @classmethod
     def parse(cls, text: str) -> "FeatureSpot":
         """Read "X,Y[,RADIUS[,GAIN]]"."""
@@ -31,10 +43,7 @@ class FeatureSpot:
             values = []
         if not 2 <= len(values) <= 4:
             raise ValueError(f"expected X,Y[,RADIUS[,GAIN]], got {text!r}")
-        spot = cls(*values)
-        if spot.radius <= 0:
-            raise ValueError(f"the radius must be positive, got {text!r}")
-        return spot
+        return cls(*values)
 
 
 def attention_map(target: Array, edge_strength: float, spots: Sequence[FeatureSpot]) -> Array:

@@ -6,8 +6,8 @@ import time
 from pathlib import Path
 
 from .focus import FeatureSpot
-from .layers import MAX_LAYERS, SearchConfig
-from .pipeline import Options, build
+from .layers import MAX_LAYERS, MAX_RES, SearchConfig
+from .pipeline import PALETTE_COLORS, POLYGON_COLORS, Options, build
 
 
 class _Formatter(argparse.HelpFormatter):
@@ -24,6 +24,12 @@ def _spot(text: str) -> FeatureSpot:
         return FeatureSpot.parse(text)
     except ValueError as error:
         raise argparse.ArgumentTypeError(str(error)) from None
+
+
+def _say(line: str) -> None:
+    """Print, escaping what the output's encoding cannot show (redirected Windows output)."""
+    encoding = sys.stdout.encoding or "utf-8"
+    print(line.encode(encoding, "backslashreplace").decode(encoding), flush=True)
 
 
 def _at_least(low: int) -> type[int]:
@@ -73,7 +79,12 @@ def parser() -> argparse.ArgumentParser:
         metavar="N",
         help=f"most layers to use, up to {MAX_LAYERS}",
     )
-    p.add_argument("--res", type=_at_least(16), default=config.res, help="working resolution")
+    p.add_argument(
+        "--res",
+        type=int,
+        default=config.res,
+        help=f"working resolution, from 16 to {MAX_RES}",
+    )
 
     look = p.add_argument_group("what to match")
     look.add_argument(
@@ -81,7 +92,8 @@ def parser() -> argparse.ArgumentParser:
         type=int,
         default=options.colors,
         metavar="N",
-        help="flatten to N colors first; 0 matches the raw image",
+        help="flatten to N colors first; 0 matches the raw image "
+        f"(default: {PALETTE_COLORS} for flat art, {POLYGON_COLORS} when redrawing as polygons)",
     )
     look.add_argument(
         "--simplify",
@@ -208,14 +220,20 @@ def main(argv: list[str] | None = None) -> int:
     except ValueError as error:
         p.error(str(error))
 
+    if args.image.is_dir():
+        print(f"emblem32: {args.image} is a folder, not an image", file=sys.stderr)
+        return 1
     outdir = args.outdir or args.image.with_name(args.image.stem + "_emblem")
     start = time.perf_counter()
     try:
-        result = build(args.image, options, outdir, log=lambda line: print(line, flush=True))
+        result = build(args.image, options, outdir, log=_say)
+    except MemoryError:
+        print("emblem32: not enough memory; try fewer candidates", file=sys.stderr)
+        return 1
     except (OSError, RuntimeError) as error:
         print(f"emblem32: {error}", file=sys.stderr)
         return 1
-    print(
+    _say(
         f"{len(result.layers)} layers, rmse {result.rmse:.2f}, seed {result.seed}, "
         f"{time.perf_counter() - start:.0f}s -> {outdir}"
     )

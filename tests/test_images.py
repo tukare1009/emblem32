@@ -46,6 +46,13 @@ def test_exif_rotation_is_applied(tmp_path: Path) -> None:
     assert load_image(tmp_path / "a.jpg").size == (20, 40)
 
 
+def test_an_enormous_image_is_an_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    Image.new("RGB", (40, 40)).save(tmp_path / "a.png")
+    monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 100)
+    with pytest.raises(OSError, match="too many pixels"):
+        load_image(tmp_path / "a.png")
+
+
 def test_a_file_that_is_not_an_image_is_an_error(tmp_path: Path) -> None:
     (tmp_path / "a.png").write_text("not an image", encoding="utf-8")
     with pytest.raises(OSError):
@@ -92,6 +99,13 @@ def test_polygons_are_flat_close_and_repeatable(scene: Image.Image, with_salienc
     assert np.abs(difference).mean() < 20
 
 
+def test_large_seeds_work_and_small_ones_are_unchanged(scene: Image.Image) -> None:
+    photo = noisy(scene)
+    small = redraw_as_polygons(photo, 6, seed=3)
+    assert redraw_as_polygons(photo, 6, seed=3 + 2**31).tobytes() == small.tobytes()
+    assert color_count(redraw_as_polygons(photo, 6, seed=(2**32 - 1) * 997 + 3)) <= 6
+
+
 def test_attention_is_one_on_flat_areas_and_higher_on_edges_and_spots(target: Array) -> None:
     weight = attention_map(target, 3.5, [])
     assert weight.shape == (48, 48, 1)
@@ -107,7 +121,7 @@ def test_attention_is_one_on_flat_areas_and_higher_on_edges_and_spots(target: Ar
 def test_spots_parse() -> None:
     assert FeatureSpot.parse("53,27") == FeatureSpot(53, 27, 6.0, 8.0)
     assert FeatureSpot.parse("53,27,4,2.5") == FeatureSpot(53, 27, 4, 2.5)
-    for bad in ("53", "a,b", "1,2,3,4,5", "1,2,0"):
+    for bad in ("53", "a,b", "1,2,3,4,5", "1,2,0", "nan,3", "50,50,6,-20", "50,50,inf", "-1,5"):
         with pytest.raises(ValueError):
             FeatureSpot.parse(bad)
 

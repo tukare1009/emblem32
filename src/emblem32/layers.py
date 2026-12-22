@@ -11,6 +11,7 @@ from .arrays import Array, to_array, to_image
 from .shapes import SHAPE_IDS, render_mask
 
 MAX_LAYERS = 32  # the game's limit
+MAX_RES = 512  # images are reduced to this size first, so more would add nothing
 BACKGROUND = "square-full"
 OPACITIES = (0.25, 0.5, 0.75, 1.0)
 MIN_SIZE, MAX_SIZE = 0.012, 0.95
@@ -99,6 +100,7 @@ class SearchConfig:
     seed: int = 0
     builder: str = "greedy"  # or "structure" (torch engine): paint large regions first
     outlines: bool = False  # allow outline-only shapes
+    # Shapes the search may use. The background is always a full square.
     shapes: list[str] = field(default_factory=lambda: list(SHAPE_IDS))
     search_res: int = 96  # resolution of the random search
     n_random: int = 2500
@@ -112,6 +114,10 @@ class SearchConfig:
     def __post_init__(self) -> None:
         if not 1 <= self.layers <= MAX_LAYERS:
             raise ValueError(f"layers must be between 1 and {MAX_LAYERS}, got {self.layers}")
+        if not 16 <= self.res <= MAX_RES:
+            raise ValueError(f"res must be between 16 and {MAX_RES}, got {self.res}")
+        if not self.shapes or not set(self.shapes) <= set(SHAPE_IDS):
+            raise ValueError("shapes must name at least one shape, all from the library")
 
 
 def _clamp_size(size: float) -> float:

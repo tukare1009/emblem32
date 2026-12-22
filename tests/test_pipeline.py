@@ -1,6 +1,7 @@
 """The whole path from an image file to a guide, and the command line."""
 
 import json
+import os
 import runpy
 import subprocess
 import sys
@@ -11,8 +12,9 @@ import pytest
 import torch
 from PIL import Image
 
-from emblem32 import cli
-from emblem32.layers import SearchConfig
+from emblem32 import cli, cpu_search, focus
+from emblem32.arrays import Array
+from emblem32.layers import Layer, SearchConfig, background
 from emblem32.pipeline import Options, build, choose_attempt, pixel_score
 from emblem32.regions import color_regions, residual_regions
 from emblem32.shapes import SHAPE_IDS
@@ -78,6 +80,14 @@ def test_a_torch_attempt_can_be_rebuilt(picture: Path, tmp_path: Path) -> None:
         ["--focus", "50"],
         ["--colors", "1"],
         ["--res", "x"],
+        ["--res", "100000"],
+        ["--seed", "-1"],
+        ["--seed", "4294967296"],
+        ["--edge-weight", "-5"],
+        ["--edge-weight", "nan"],
+        ["--edge-weight", "inf"],
+        ["--focus", "nan,3"],
+        ["--focus", "50,50,6,-20"],
     ],
 )
 def test_bad_arguments_are_refused(
@@ -93,6 +103,139 @@ def test_a_missing_file_is_reported(tmp_path: Path, capsys: pytest.CaptureFixtur
     assert cli.main([str(tmp_path / "none.png")]) == 1
     assert "none.png" in capsys.readouterr().err
     assert not (tmp_path / "none_emblem").exists()
+
+
+def test_a_folder_is_reported(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    for folder in (str(tmp_path), "."):
+        assert cli.main([folder]) == 1
+        assert "is a folder" in capsys.readouterr().err
+
+
+def test_an_enormous_image_is_reported(
+    picture: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 100)
+    assert cli.main([str(picture)]) == 1
+    assert "too many pixels" in capsys.readouterr().err
+
+
+def test_running_out_of_memory_is_reported(
+    picture: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def fail(*_: object) -> None:
+        raise MemoryError
+
+    monkeypatch.setattr(cpu_search, "search", fail)
+    assert cli.main([str(picture)]) == 1
+    assert "not enough memory" in capsys.readouterr().err
+
+
+def test_large_seeds_build(tmp_path: Path) -> None:
+    pear = str(EXAMPLES / "images" / "pear.png")
+    for seed in ("3000000", "4294967295"):
+        assert cli.main([pear, "-o", str(tmp_path / "out"), "--seed", seed, *QUICK]) == 0
+
+
+def test_output_names_print_whatever_the_encoding(picture: Path, tmp_path: Path) -> None:
+    out = tmp_path / "\u72d0"
+    done = subprocess.run(
+        [sys.executable, "-m", "emblem32", str(picture), "-o", str(out), *QUICK],
+        capture_output=True,
+        env={**os.environ, "PYTHONIOENCODING": "cp1252", "PYTHONUTF8": "0"},
+    )
+    assert done.returncode == 0, done.stderr
+    assert b"\\u72d0" in done.stdout
+    assert (out / "emblem.png").exists()
+
+
+Seen = tuple[Array, Array]
+
+
+@pytest.fixture
+def searched(monkeypatch: pytest.MonkeyPatch) -> list[Seen]:
+    """Replace the search, and collect the (target, weight) pairs it is given."""
+    seen: list[Seen] = []
+
+    def fake(
+        target: Array, config: SearchConfig, weight: Array, progress: object
+    ) -> tuple[list[Layer], Array]:
+        seen.append((target, weight))
+        return [background(target)], target
+
+    monkeypatch.setattr(cpu_search, "search", fake)
+    return seen
+
+
+def test_edge_weight_and_focus_reach_the_search(picture: Path, searched: list[Seen]) -> None:
+    for flags in (
+        ["--edge-weight", "0"],
+        ["--edge-weight", "2"],
+        ["--edge-weight", "0", "--focus", "25,75,5,8"],
+    ):
+        assert cli.main([str(picture), "--res", "48", *flags]) == 0
+    flat, edges, spot = (weight[..., 0] for _, weight in searched)
+    assert (flat == 1.0).all()
+    assert edges.max() == pytest.approx(3.0)
+    y, x = divmod(int(spot.argmax()), 48)
+    assert ((x + 0.5) / 48, (y + 0.5) / 48) == pytest.approx((0.25, 0.75), abs=0.02)
+    assert spot.max() == pytest.approx(9.0, rel=0.1)
+
+
+def test_a_small_face_is_what_gets_built(
+    scene: Image.Image, searched: list[Seen], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(focus, "_find_face", lambda gray: (300, 300, 80, 80))
+    search = SearchConfig(res=64)
+    zoomed, zoom = focus.zoom_to_face(scene)
+    result = build(scene, Options(colors=0, search=search))
+    assert zoom > 2
+    assert result.reference.tobytes() == zoomed.tobytes()
+    small = np.asarray(zoomed.resize((64, 64), Image.Resampling.LANCZOS), dtype=np.float32)
+    np.testing.assert_array_equal(searched[0][0], small)
+    assert searched[0][1].max() > 5.0  # the eyes and mouth stand out
+    ignored = build(scene, Options(colors=0, search=search, find_faces=False))
+    assert ignored.reference.tobytes() == scene.tobytes()
+
+
+def test_the_number_of_colors_is_honored(searched: list[Seen]) -> None:
+    flat = Image.open(EXAMPLES / "images" / "lighthouse.png")
+
+    def built(colors: int | None) -> Image.Image:
+        return build(flat, Options(colors=colors)).target
+
+    for colors in (3, 5):
+        assert len(built(colors).getcolors() or []) == colors
+    assert built(None).tobytes() == built(16).tobytes()
+    shaded = Image.open(EXAMPLES / "images" / "pear.png")
+    default, explicit = (build(shaded, Options(colors=c)).target for c in (None, 14))
+    assert default.tobytes() == explicit.tobytes()
+
+
+def test_an_image_object_is_treated_like_a_file(tmp_path: Path, searched: list[Seen]) -> None:
+    image = Image.new("RGBA", (60, 40), (200, 0, 0, 0))
+    image.paste((0, 0, 255, 255), (0, 0, 60, 10))
+    image.getexif()[0x0112] = 6
+    image.save(tmp_path / "a.png", exif=image.getexif())
+    options = Options(colors=0)
+    from_file = build(tmp_path / "a.png", options).reference
+    assert build(image, options).reference.tobytes() == from_file.tobytes()
+    assert from_file.getpixel((10, 256)) == (255, 255, 255)
+    assert from_file.getpixel((500, 256)) == (0, 0, 255)
+
+
+def test_a_rerun_clears_old_attempts_but_nothing_else(
+    picture: Path, tmp_path: Path, searched: list[Seen]
+) -> None:
+    out = tmp_path / "out"
+    assert cli.main([str(picture), "-o", str(out), "--best-of", "3"]) == 0
+    assert cli.main([str(picture), "-o", str(out), "--best-of", "2"]) == 0
+    assert len(list((out / "attempts").iterdir())) == 2
+    (out / "attempts" / "attempt_mine.png").touch()
+    assert cli.main([str(picture), "-o", str(out)]) == 0
+    assert [p.name for p in (out / "attempts").iterdir()] == ["attempt_mine.png"]
+    (out / "attempts" / "attempt_mine.png").unlink()
+    assert cli.main([str(picture), "-o", str(out)]) == 0
+    assert not (out / "attempts").exists()
 
 
 def test_asking_for_a_missing_gpu_is_an_error(

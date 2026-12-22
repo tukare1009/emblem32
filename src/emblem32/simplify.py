@@ -18,13 +18,21 @@ FLAT_SHARE = 0.65  # share of pixels without a gradient that makes an image "fla
 
 
 def load_image(path: str | Path) -> Image.Image:
-    """Open an image as RGB, turned upright, with any transparency placed on white."""
-    with Image.open(path) as source:
-        image = ImageOps.exif_transpose(source)
-        if image.has_transparency_data:
-            image = image.convert("RGBA")
-            image = Image.alpha_composite(Image.new("RGBA", image.size, "white"), image)
-        return image.convert("RGB")
+    """Open an image file and normalize it."""
+    try:
+        with Image.open(path) as source:
+            return normalize(source)
+    except Image.DecompressionBombError as error:
+        raise OSError(f"{path} has too many pixels to open safely") from error
+
+
+def normalize(image: Image.Image) -> Image.Image:
+    """The image as RGB, turned upright, with any transparency placed on white."""
+    image = ImageOps.exif_transpose(image)
+    if image.has_transparency_data:
+        image = image.convert("RGBA")
+        image = Image.alpha_composite(Image.new("RGBA", image.size, "white"), image)
+    return image.convert("RGB")
 
 
 def square(image: Image.Image) -> Image.Image:
@@ -108,7 +116,9 @@ def redraw_as_polygons(
     more in the palette, small regions survive and outlines keep more points.
     `detail` is the outline tolerance as a share of its length.
     """
-    cv2.setRNGSeed(seed)  # the palette's starting centers are the only random part
+    cv2.setRNGSeed(
+        seed % 2**31
+    )  # OpenCV takes a C int; the palette's starting centers are the only random part
     bgr = _smooth(image, saturation)
     pixels = bgr.reshape(-1, 3).astype(np.float32)
     if saliency is None:
