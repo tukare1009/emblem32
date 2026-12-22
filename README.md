@@ -5,8 +5,8 @@ Duty: Black Ops II*, and writes a guide for placing each shape by hand.
 
 ![Eight pictures, and the emblem made from each](docs/images/flat-examples.png)
 
-*Top: pictures from the [benchmark](benchmark/README.md). Bottom: the emblems, with default
-settings and nothing marked by hand.*
+*Eight of the better results, with default settings and nothing marked by hand.
+[All 35](benchmark/README.md#results), good and bad.*
 
 The editor has a fixed set of shapes, no image import and a limit of 32 layers. So the
 tool does not chase the closest pixels. It first decides what the drawing is, a few flat
@@ -24,8 +24,9 @@ uv sync
 uv run emblem32 examples/images/fox.png -o runs/fox
 ```
 
-A build takes about 25 seconds on a desktop CPU (Ryzen 7 7700X), longer when it is busy. `--effort quick` is a rougher look in about five. The very first run also compiles the search, which takes a minute or
-two, once.
+A build takes about 25 seconds on a desktop CPU (Ryzen 7 7700X), longer when it is busy.
+`--effort quick` is a rougher look in about five. The very first run also compiles the
+search, which takes a minute or two, once.
 
 | File | What it is |
 |---|---|
@@ -62,8 +63,8 @@ edges. Fur, crowds and small print do not survive in 32 shapes.
    the subject is found first, then reduced to a few tones. What matters least is given up
    until the rest should fit in the layers.
 2. **Cover.** Many searches run side by side, each adding, removing and moving shapes.
-   Layers are opaque and colors are fixed, so a try is cheap. Every
-   layer has a price, and mirrored parts are placed as one decision.
+   Layers are opaque and colors are fixed, so a try is cheap. Every layer has a price, and
+   mirrored parts are placed as one decision.
 3. **Settle.** Places, sizes and turns are rounded to what a person can follow, and the
    emblem is checked again with the rounded values.
 

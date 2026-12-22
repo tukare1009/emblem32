@@ -33,7 +33,8 @@ chance.
 
 ## Results
 
-The flat engine against the CPU engine of v0.1.0, both with default settings and seed 0.
+The flat engine against the CPU engine of v0.1.0, both with default settings and seed 0,
+and with the subject finder fetched.
 Top: the picture. Middle: v0.1.0. Bottom: the flat engine.
 
 ![Every benchmark picture with both emblems](before-after.webp)
