@@ -4,8 +4,9 @@ version = "0.1.0"
 description = "Rebuild an image as at most 32 emblem-editor shapes, with a layer-by-layer guide for copying it by hand."
 readme = "README.md"
 requires-python = ">=3.12"
-license = "MIT"
-license-files = ["LICENSE"]
+# The code is MIT. The shape outlines are not covered by it: see the data notice.
+license = "MIT AND LicenseRef-shape-data"
+license-files = ["LICENSE", "src/emblem32/data/README.md"]
 authors = [{ name = "Tucker Teale" }]
 keywords = ["image-approximation", "differentiable-rendering", "signed-distance-field", "evolutionary-search", "pytorch"]
 classifiers = [
