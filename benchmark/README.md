@@ -5,7 +5,7 @@ animals and 2 of buildings, a painting and an engraving. All may be published. T
 photographs of people and no characters or logos.
 
 Nine are held out: they were not looked at while the method was being changed, and were
-judged once at the end.
+judged only at the end.
 
 ## Run it
 
@@ -53,20 +53,35 @@ The verdicts are in [judged/](judged), so the score can be worked out again:
 uv run python benchmark/judge.py score benchmark/judged/held-out-key.json benchmark/judged/held-out-verdicts.json
 ```
 
+And against the torch engine of v0.1.0, the better of the two on drawings, run on a graphics
+card with seed 0 and without its optional models (`--engine torch --no-models`). The flat
+engine had its subject finder.
+
+| | Pictures | Looks more drawn | Preferred for use |
+|---|---|---|---|
+| Used while building it | 26 | 26 to 0 (p < 0.001) | 24 to 1, 1 tie (p < 0.001) |
+| Held out | 9 | 8 to 0, 1 tie (p = 0.008) | 7 to 2 (p = 0.18) |
+
+Both rows were judged together, with 7 of 7 controls right. `judge.py score` counts them as
+one. The torch engine was preferred for the pear, the parrot and the rooster. On the fox, the
+skull and the lighthouse drawing the judge saw a clear difference at full size and little at
+64 px, and there the koi nearly matched too.
+
 What to keep in mind:
 
-- The judges were two runs of a language model, one per row, each new to the work. No person
-  has judged these yet.
+- The judges were three runs of a language model, one for each row of the first table and
+  one for the second, each new to the work. No person has judged these yet.
 - They could not see which was which, but the two styles are easy to tell apart, and they
   recognized a picture when it came again the other way round. So the verdicts say which style
   is preferred as much as which emblem.
-- After the first row was judged, the one picture it lost, the pear, led to a change that
-  keeps a stem and a leaf. The sheet above shows the pear after it. The other pictures in that
-  row were not judged again.
-- Only the CPU engine of v0.1.0 is compared here. Its torch engine is cleaner on drawings, so
-  the difference to that one is smaller there.
-- The judges disliked both emblems of the tiger with its cub, the painted tiger, the elephant,
-  the lion, the turtle and the rooster.
+- After the first row was judged, the one picture the flat engine lost, the pear, led to a
+  change that keeps a stem and a leaf. The sheet and the second table have the pear after it.
+  That row was not judged again.
+- The torch engine has not been compared with its optional models switched on.
+- The CPU emblems were built from commit 6f2761a, shortly before v0.1.0. Four of them (cat, grey
+  wolf, koi, pear) were rebuilt with v0.1.0 and came out identical.
+- For some pictures at least one judge disliked both emblems: the tiger with its cub, the
+  painted tiger, the elephant, the lion, the turtle, the rooster, the parrot and the owl jar.
 
 | | Flat, full | Flat, quick | v0.1.0, CPU engine |
 |---|---|---|---|
