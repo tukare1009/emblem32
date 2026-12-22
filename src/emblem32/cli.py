@@ -8,7 +8,7 @@ from pathlib import Path
 from .focus import FeatureSpot
 from .layers import MAX_LAYERS, MAX_RES, SearchConfig
 from .pipeline import PALETTE_COLORS, POLYGON_COLORS, Options, build
-from .simplify import load_image, square
+from .simplify import load_image, square, within_reason
 
 
 class _Formatter(argparse.HelpFormatter):
@@ -284,7 +284,7 @@ def _draw_flat(args: argparse.Namespace, outdir: Path) -> int:
     try:
         if args.fetch_finder:
             fetch_model()
-        emblem = draw_emblem(square(load_image(args.image)), settings)
+        emblem = draw_emblem(square(within_reason(load_image(args.image))), settings)
         write_emblem(emblem, args.image.stem, outdir)
     except MemoryError:
         print("emblem32: not enough memory", file=sys.stderr)

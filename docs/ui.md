@@ -51,6 +51,6 @@ The theme control is one small half-filled circle at the end of the top line.
 
 ## Privacy
 
-It listens on this computer only and keeps pictures in `~/.emblem32`. The one thing it ever fetches from the internet is the subject finder, when its button is pressed. No picture leaves the computer.
+It listens on this computer only and keeps pictures in `~/.emblem32`. The one thing it ever fetches from the internet is the subject finder, when its button is pressed. No picture leaves the computer, except to a phone that was let in.
 
 Opening it to a phone is a separate, deliberate step: it then also listens on the home network, behind a key in the address, until that is closed again or the app stops. The connection is plain HTTP, so someone already able to read the traffic of that network could read the key. Open it at home, not on a public network.

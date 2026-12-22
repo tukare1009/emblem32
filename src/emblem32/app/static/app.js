@@ -71,17 +71,12 @@ const arrive = attempt(async () => {
 
 const refresh = async () => (app.state = await ask("GET", "/api/state"));
 
-const middle = ({ width, height }) => {
-  const short = Math.min(width, height);
-  return { left: (width / short - 1) / 2, top: (height / short - 1) / 2, side: 1 };
-};
-
 function open(entry) {
   Object.assign(app, { entry, edit: null, undo: [], held: 0, before: 0, compare: "none", build: null, failed: "", tool: "crop" });
   const last = entry.versions.at(-1);
   app.number = last?.number ?? 0;
   app.asked = structuredClone({ ...START, crop: null, ...(last?.asked ?? {}) });
-  app.asked.crop ??= middle(entry);
+  app.asked.crop ??= { ...entry.start };
   if (entry.job) follow(entry.job);
 }
 
@@ -417,7 +412,7 @@ function pictureScreen() {
       pick("tool", Object.keys(TOOLS).map((t) => [t, t]), app.tool, (v) => (app.tool = v)),
       h("p", { class: "note" }, app.tool === "subject" && !boxCounts() ? `Only photographs have a subject to find. Set kind to photo to use a box; it is set to ${a.kind}.` : TOOLS[app.tool]),
       app.tool === "crop" && cropButtons(),
-      app.tool === "crop" && reset("reset the crop", () => (a.crop = middle(app.entry))),
+      app.tool === "crop" && reset("reset the crop", () => (a.crop = { ...app.entry.start })),
       app.tool === "mark" && a.spots.length > 0 && reset(`clear ${plural(a.spots.length, "mark")}`, () => (a.spots = [])),
       app.tool === "subject" && a.box && reset("clear the box", () => (a.box = null))),
     h("div", { class: "group" }, h("h2", {}, "Build it"),
@@ -551,7 +546,7 @@ function compare() {
 
 /** The picture as it was cropped for this version, to fill a square of the given size. */
 function sourceImage(size, unit = "px") {
-  const { entry } = app, crop = (app.build ? app.asked : (version()?.asked ?? app.asked)).crop ?? middle(entry);
+  const { entry } = app, crop = (app.build ? app.asked : (version()?.asked ?? app.asked)).crop ?? { ...entry.start };
   const wide = entry.width / Math.min(entry.width, entry.height), scale = size / crop.side, out = (v) => `${v * scale}${unit}`;
   return h("img", { src: `/api/emblems/${entry.id}/picture`, alt: "", draggable: "false", style: `position:absolute;max-width:none;width:${out(wide)};left:${out(-crop.left)};top:${out(-crop.top)}` });
 }

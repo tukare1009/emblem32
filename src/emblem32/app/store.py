@@ -14,9 +14,8 @@ from typing import Any
 from PIL import Image
 
 from ..layers import Layer
-from ..simplify import normalize
+from ..simplify import normalize, within_reason
 
-LONGEST = 2400  # pictures are stored no larger than this
 LARGEST_FILE = 40 * 2**20
 _ID = re.compile(r"[0-9a-f]{12}")
 Json = dict[str, Any]
@@ -41,8 +40,7 @@ def read_picture(data: bytes) -> Image.Image:
         ) from error
     if min(image.size) < 32:
         raise BadRequest("That picture is too small. Use one at least 32 pixels wide and high.")
-    image.thumbnail((LONGEST, LONGEST), Image.Resampling.LANCZOS)
-    return image
+    return within_reason(image)
 
 
 class Store:

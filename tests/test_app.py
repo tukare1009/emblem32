@@ -19,6 +19,7 @@ from emblem32 import app as package
 from emblem32 import cli
 from emblem32.app import jobs, server
 from emblem32.app.store import BadRequest, Store, read_picture
+from emblem32.simplify import square, within_reason
 
 MINE = {"X-Emblem32": "1"}
 
@@ -242,8 +243,21 @@ def test_the_crop_is_a_square_window() -> None:
     picture = Image.new("RGB", (400, 200), "red")
     picture.paste("blue", (200, 0, 400, 200))
     right = server.cropped(picture, {"left": 1, "top": 0, "side": 1})
-    assert right.size == (768, 768)
+    assert right.size == (512, 512)
     assert right.getpixel((400, 400)) == (0, 0, 255)
+
+
+@pytest.mark.parametrize("size", [(700, 700), (800, 600), (801, 600), (600, 1000), (2600, 1701)])
+def test_a_picture_is_cut_as_on_the_command_line(size: tuple[int, int], tmp_path: Path) -> None:
+    noise = np.random.default_rng(3).integers(0, 256, (size[1], size[0], 3), np.uint8)
+    buffer = BytesIO()
+    Image.fromarray(noise).save(buffer, "PNG")
+    app = server.App(tmp_path, 0)
+    key = app.store.add(buffer.getvalue(), "noise.png")["id"]
+    start = json.loads(json.dumps(app.emblem(key)["start"]))  # as the page gets and returns it
+    here = server.cropped(app.store.picture(key), start)
+    there = square(within_reason(Image.fromarray(noise)))
+    assert here.tobytes() == there.tobytes()
 
 
 # Who may ask

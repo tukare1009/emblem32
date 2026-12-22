@@ -36,6 +36,7 @@ from ..flat.outline import half_sizes
 from ..flat.subject import fetch_model, model_path
 from ..layers import MAX_LAYERS
 from ..shapes import SHAPES
+from ..simplify import cut, window
 from .jobs import Builder, Job, with_steps
 from .store import LARGEST_FILE, BadRequest, Json, Store, unpack
 
@@ -100,18 +101,17 @@ def _number(value: Any, low: float, high: float, name: str) -> float:
 
 
 def cropped(picture: Image.Image, crop: Json) -> Image.Image:
-    """The square window (left, top, side, in shares of the shorter edge) as 768 px."""
+    """The square window (left, top, side, in shares of the shorter edge) as the command line
+    cuts it, so that the same picture gives the same emblem in both."""
     if not isinstance(crop, dict):
         raise BadRequest("The crop needs left, top and side.")
     short = min(picture.size)
-    side = _number(crop.get("side", 1), 0.05, 1, "The crop size") * short
-    left = _number(crop.get("left", 0), -99, 99, "The crop") * short
-    top = _number(crop.get("top", 0), -99, 99, "The crop") * short
+    side = max(1, round(_number(crop.get("side", 1), 0.05, 1, "The crop size") * short))
+    left = round(_number(crop.get("left", 0), -99, 99, "The crop") * short)
+    top = round(_number(crop.get("top", 0), -99, 99, "The crop") * short)
     left = min(max(left, 0), picture.width - side)
     top = min(max(top, 0), picture.height - side)
-    return picture.resize(
-        (768, 768), Image.Resampling.LANCZOS, (left, top, left + side, top + side)
-    )
+    return cut(picture, left, top, side)
 
 
 def read_settings(asked: Json) -> Settings:
@@ -230,6 +230,12 @@ class App:
         entry["versions"] = [with_steps(v, unpack(v["layers"])) for v in entry["versions"]]
         jobs = [j for j in list(self.builder.jobs.values()) if j.emblem == key and not j.over]
         entry["job"] = jobs[-1].id if jobs else None
+        left, top, side = window(entry["width"], entry["height"])
+        entry["start"] = {
+            "left": left / side,
+            "top": top / side,
+            "side": 1,
+        }  # the crop to begin with
         return entry
 
     def build(self, key: str, asked: Json) -> Json:
