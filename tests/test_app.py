@@ -153,11 +153,14 @@ def test_a_change_is_kept_beside_the_original(client: Client, scene: Image.Image
         [{**layers[0], "color": [1, 2, "3"]}],
         [{**layers[0], "cx": '"/><script>'}],
         [{**layers[0], "opacity": 0.5}],
+        [{**layers[0], "sx": 0}],
+        [{**layers[0], "flip": 1}],
         [{"shape": "square-full"}],
         layers * 20,
     ]
     for wrong in strange:
         client.json("POST", f"/api/emblems/{key}/1", {"layers": wrong}, 400)
+    assert len(client.json("GET", f"/api/emblems/{key}")["versions"]) == 2
 
     left = client.json("DELETE", f"/api/emblems/{key}/1")
     assert [v["number"] for v in left["versions"]] == [2]
@@ -214,6 +217,10 @@ def test_requests_that_make_no_sense_are_explained(client: Client, scene: Image.
         {"box": [0, 1]},
         {"crop": {"side": 7}},
         {"crop": {"left": "a"}},
+        {"crop": [1]},
+        {"spots": [1]},
+        {"kind": "scene", "box": [0.1, 0.1, 0.9, 0.9]},
+        {"box": [0.1, 0.1, 0.12, 0.12]},
         [1],
     )
     for asked in senseless:
@@ -221,10 +228,14 @@ def test_requests_that_make_no_sense_are_explained(client: Client, scene: Image.
     assert client.json("POST", f"/api/emblems/{key}/build", b"{", 400)["error"]
     client.json("POST", "/api/emblems", b"no picture", 400)
     client.json("GET", "/api/nothing", want=404)
-    client.json("GET", "/../store.py", want=404)
+    client.json("GET", "/../__init__.py", want=404)
+    client.json("GET", "/../static/OFL.txt", want=404)  # a file that is there, by another way
+    assert client.ask("GET", "/OFL.txt")[0] == 200
     client.json("PUT", f"/api/emblems/{key}/1", {"done": []}, 404)
     huge = client.ask("POST", "/api/emblems", None, {**MINE, "Content-Length": str(2**30)})
     assert huge[0] == 400
+    for headers in ({"Content-Length": "x"}, {"Transfer-Encoding": "chunked"}):
+        assert client.ask("POST", "/api/phone", None, MINE | headers)[0] == 400
 
 
 def test_the_crop_is_a_square_window() -> None:
@@ -260,7 +271,7 @@ def test_a_phone_is_let_in_with_the_key_only(
     client: Client, monkeypatch: pytest.MonkeyPatch, scene: Image.Image
 ) -> None:
     # Another loopback address stands in for the home network.
-    monkeypatch.setattr(server, "home_address", lambda: "127.0.0.2")
+    monkeypatch.setattr(server, "home_addresses", lambda: ["127.0.0.2"])
     key = client.json("POST", "/api/emblems", png(scene), 201)["id"]
     try:
         opened = client.json("POST", "/api/phone", {"emblem": key})
@@ -295,7 +306,7 @@ def test_a_phone_is_let_in_with_the_key_only(
 def test_without_a_network_the_phone_door_stays_shut(
     client: Client, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(server, "home_address", lambda: None)
+    monkeypatch.setattr(server, "home_addresses", lambda: [])
     assert "network" in client.json("POST", "/api/phone", {}, 400)["error"]
 
 
@@ -314,6 +325,61 @@ def test_the_subject_finder_is_fetched_only_when_asked(
 
 
 # Starting it
+
+
+def test_one_connection_carries_many_requests(
+    client: Client, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A body that a route does not use must not pass for the next request."""
+    monkeypatch.setattr(server, "fetch_model", lambda: None)
+    line = HTTPConnection("127.0.0.1", client.port, timeout=30)
+    for method, path in (("POST", "/api/finder"), ("GET", "/api/state"), ("DELETE", "/api/phone")):
+        line.request(method, path, b"{}", MINE)
+        reply = line.getresponse()
+        assert reply.status == 200, (method, path)
+        reply.read()
+    line.close()
+
+
+def test_a_mistake_in_the_app_is_answered(
+    client: Client, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def broken() -> None:
+        raise ZeroDivisionError
+
+    monkeypatch.setattr(client.app, "state", broken)
+    assert "mistake" in client.json("GET", "/api/state", want=500)["error"]
+    assert "ZeroDivisionError" in capsys.readouterr().err
+
+
+def test_a_failing_warm_up_does_not_stop_later_builds(
+    tmp_path: Path, scene: Image.Image, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken() -> None:
+        raise RuntimeError
+
+    monkeypatch.setattr(jobs, "warm_up", broken)
+    store = Store(tmp_path / "other")
+    key = store.add(png(scene), "a")["id"]
+    settings = server.read_settings({"effort": "quick", "layers": 4})
+    job = jobs.Builder(store).add(jobs.Job(key, scene.resize((64, 64)), settings, {}))
+    assert [n for n in job.follow() if n][-1]["state"] == "finished"
+
+
+def test_the_home_network_is_told_from_a_tunnel(monkeypatch: pytest.MonkeyPatch) -> None:
+    every = ["127.0.0.1", "100.90.1.2", "169.254.3.4", "8.8.8.8", "10.5.0.2", "192.168.1.20"]
+    monkeypatch.setattr("socket.gethostbyname_ex", lambda name: (name, [], every))
+    found = server.home_addresses()
+    assert found[0].startswith("192.168.") and "192.168.1.20" in found
+    assert not {"127.0.0.1", "100.90.1.2", "169.254.3.4", "8.8.8.8"} & set(found)
+
+
+def test_a_number_is_not_used_twice(tmp_path: Path, scene: Image.Image) -> None:
+    store = Store(tmp_path)
+    key = store.add(png(scene), "a")["id"]
+    assert [store.add_version(key, {"layers": []})["number"] for _ in range(2)] == [1, 2]
+    store.remove_version(key, 2)
+    assert store.add_version(key, {"layers": []})["number"] == 3
 
 
 def test_the_app_starts_from_the_command_line(

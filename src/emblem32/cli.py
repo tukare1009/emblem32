@@ -231,12 +231,18 @@ def _open_app(argv: list[str]) -> int:
     p.add_argument("--port", type=int, default=8732)
     home = Path.home() / ".emblem32"
     p.add_argument("--folder", type=Path, default=home, help="where emblems are kept")
+    p.add_argument(
+        "--phone-address",
+        default="",
+        metavar="ADDRESS",
+        help="this computer's address on the home network, if the phone panel shows a wrong one",
+    )
     p.add_argument("--no-browser", action="store_true", help="only print the address")
     args = p.parse_args(argv)
     from .app import serve
 
     try:
-        serve(args.folder, args.port, open_browser=not args.no_browser)
+        serve(args.folder, args.port, address=args.phone_address, open_browser=not args.no_browser)
     except OSError as error:
         print(f"emblem32: {error}. Is it already running? Try --port.", file=sys.stderr)
         return 1

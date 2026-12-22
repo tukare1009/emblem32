@@ -44,7 +44,8 @@ function go(screen, id = app.entry?.id) {
 }
 
 const arrive = attempt(async () => {
-  if (app.edit) await saveEdit(); // leaving keeps the change, as a version of its own
+  // Leaving keeps the change, as a version of its own. If that fails, stay with it.
+  if (!(await saveEdit())) return history.replaceState(null, "", `#/${app.entry.id}/emblem`);
   const [, id, screen] = location.hash.split("/");
   if (!id) {
     app.entry = app.build = app.edit = null;
@@ -93,8 +94,10 @@ function firstToDo() {
 // Building
 
 const start = attempt(async (effort) => {
-  if (app.edit) await saveEdit();
-  const { job } = await ask("POST", `/api/emblems/${app.entry.id}/build`, { ...app.asked, colors: app.asked.colors < 2 ? 0 : app.asked.colors, effort });
+  if (!(await saveEdit())) return;
+  const { job } = await ask("POST", `/api/emblems/${app.entry.id}/build`, {
+    ...app.asked, colors: app.asked.colors < 2 ? 0 : app.asked.colors, box: boxCounts() ? app.asked.box : null, effort,
+  });
   Object.assign(app, { edit: null, undo: [], held: 0, compare: "none" });
   follow(job);
   go("emblem");
@@ -116,8 +119,12 @@ function follow(job) {
       return;
     }
     if (now.state === "finished") {
-      app.entry = await ask("GET", `/api/emblems/${id}`);
-      app.number = now.version;
+      const fresh = await ask("GET", `/api/emblems/${id}`);
+      if (app.entry?.id !== id) return;
+      // Someone following a guide keeps the version they are on, and what they have marked.
+      fresh.versions = fresh.versions.map((v) => app.entry.versions.find((old) => old.number === v.number) ?? v);
+      app.entry = fresh;
+      if (app.screen !== "guide") app.number = now.version;
       say(`Version ${now.version} is ready: ${plural(now.layers.length, "layer")}.`);
     } else if (now.state === "failed") say(app.failed = now.error);
     else say("Stopped. Nothing was saved.");
@@ -289,7 +296,7 @@ function drawStrip() {
     return h("button", {
       class: ready ? "slot done" : "slot", id: `slot-${n}`, "aria-current": n === now ? "step" : null,
       "aria-label": `layer ${n}, ${shapeName(v.shape)}${ready ? ", done" : ""}`,
-      tabindex: n === (all[now - 1] ? now : 1) ? 0 : -1, disabled: Boolean(app.build),
+      tabindex: n === (all[now - 1] ? now : 1) ? 0 : -1, disabled: !guide && Boolean(app.build),
       onclick: () => {
         if (guide) toStep(n);
         else hold(app.held === n ? 0 : n);
@@ -380,6 +387,10 @@ const TOOLS = {
   subject: "Only needed when the wrong thing was cut out. Drag a box around the subject, or tap two of its corners.",
 };
 
+/** Drawings and scenes are used whole, so there is no subject to find in them. */
+const boxCounts = () => ["auto", "photo"].includes(app.asked.kind);
+const LEAST_BOX = 0.08;
+
 /** Move the crop by shares of itself, and zoom about a point of it. */
 function moveCrop(dx, dy, zoom = 1, x = 0.5, y = 0.5) {
   const { entry, asked: { crop: c } } = app, short = Math.min(entry.width, entry.height), side = clamp(c.side * zoom, 0.1, 1);
@@ -404,7 +415,7 @@ function pictureScreen() {
     failure(),
     h("div", { class: "group" }, h("h1", {}, "Frame it"),
       pick("tool", Object.keys(TOOLS).map((t) => [t, t]), app.tool, (v) => (app.tool = v)),
-      h("p", { class: "note" }, TOOLS[app.tool]),
+      h("p", { class: "note" }, app.tool === "subject" && !boxCounts() ? `Only photographs have a subject to find. Set kind to photo to use a box; it is set to ${a.kind}.` : TOOLS[app.tool]),
       app.tool === "crop" && cropButtons(),
       app.tool === "crop" && reset("reset the crop", () => (a.crop = middle(app.entry))),
       app.tool === "mark" && a.spots.length > 0 && reset(`clear ${plural(a.spots.length, "mark")}`, () => (a.spots = [])),
@@ -499,7 +510,7 @@ function pictureStage(stage, side) {
     if (tapped) asked.box = between(app.corner, at);
     app.corner = null;
     const b = asked.box;
-    if (b && Math.min(b[2] - b[0], b[3] - b[1]) < 0.05) {
+    if (b && Math.min(b[2] - b[0], b[3] - b[1]) < LEAST_BOX) {
       asked.box = null;
       say("That box is too small.");
     }
@@ -521,7 +532,7 @@ function pictureStage(stage, side) {
     else if (tool === "subject" && dx !== undefined) {
       const [l, t, r, b] = asked.box ?? [0.2, 0.2, 0.8, 0.8], x = dx * 0.02, y = dy * 0.02;
       const next = e.shiftKey ? [l, t, r + x, b + y] : [l + x, t + y, r + x, b + y];
-      if (Math.min(...next) >= 0 && Math.max(...next) <= 1 && next[2] - next[0] > 0.05 && next[3] - next[1] > 0.05) asked.box = next;
+      if (Math.min(...next) >= 0 && Math.max(...next) <= 1 && Math.min(next[2] - next[0], next[3] - next[1]) >= LEAST_BOX) asked.box = next;
     } else return;
     lay();
     e.preventDefault();
@@ -608,16 +619,25 @@ function moveHeld(by) {
   change(next);
 }
 
-const saveEdit = attempt(async () => {
-  const saved = await ask("POST", `/api/emblems/${app.entry.id}/${app.number}`, { layers: app.edit });
+/** Save the changes, if there are any, as a version of their own. False if that failed. */
+async function saveEdit() {
+  if (!app.edit) return true;
+  let saved;
+  try {
+    saved = await ask("POST", `/api/emblems/${app.entry.id}/${app.number}`, { layers: app.edit });
+  } catch (error) {
+    say(`Not saved. ${error.message}`);
+    return false;
+  }
   app.entry.versions.push(saved);
   Object.assign(app, { number: saved.number, edit: null, undo: [] });
   say(`Saved as version ${saved.number}.`);
   draw();
-});
+  return true;
+}
 
 async function show(number) {
-  if (app.edit) await saveEdit();
+  if (!(await saveEdit())) return;
   Object.assign(app, { number, edit: null, undo: [], held: 0 });
   if (app.compare === number) app.compare = "none";
   draw();
@@ -690,8 +710,9 @@ function setGrid(on) {
   localStorage.setItem("grid", on ? "on" : "off");
 }
 
-const forget = () => sure(`Remove version ${app.number}?`, "It cannot be brought back.", "remove", async () => {
+const forget = () => sure(`Remove version ${app.number}?`, app.edit ? "It cannot be brought back, and nor can the changes you have not saved." : "It cannot be brought back.", "remove", async () => {
   app.entry = await ask("DELETE", `/api/emblems/${app.entry.id}/${app.number}`);
+  app.edit = null;
   show(app.entry.versions.at(-1).number);
 });
 
@@ -699,14 +720,17 @@ const forget = () => sure(`Remove version ${app.number}?`, "It cannot be brought
 
 const isDone = (n) => version().done.includes(n);
 
-/** Remember what is placed. If the computer cannot be reached, keep it and try again. */
-async function sendDone(v = version(), id = app.entry.id) {
-  try {
-    await ask("PUT", `/api/emblems/${id}/${v.number}`, { done: v.done });
-    v.unsent = false;
-  } catch {
-    v.unsent = true;
-  }
+/** Remember what is placed. If the computer cannot be reached, keep it and try again.
+ *  One at a time and always the latest, so quick presses cannot overtake each other. */
+function sendDone(v = version(), id = app.entry.id) {
+  v.more = true;
+  return v.sending ??= (async () => {
+    while (v.more) {
+      v.more = false;
+      v.unsent = await ask("PUT", `/api/emblems/${id}/${v.number}`, { done: v.done }).then(() => false, () => true);
+    }
+    v.sending = null;
+  })();
 }
 
 async function setDone(done) {
@@ -762,7 +786,7 @@ function guideScreen() {
       colors.map((c) => h("div", { class: c === mine ? "row mono mine" : "row mono" }, h("b", {}, c.name), chip(c.color), h("span", {}, c.color.map((x) => String(x).padStart(3, "\u00a0")).join(" ")))))];
   const colors = colorsOf(v.layers), chip = (c) => h("span", { class: "chip", style: `background:${rgb(c)}` });
   if (app.step > count) return [left(), guideEnd(v)];
-  const step = v.steps[app.step - 1], whole = step.width > 10 && step.height > 10;
+  const step = v.steps[app.step - 1], { whole } = step;
   const small = (text) => h("small", {}, text);
   const flat = (value) => cells(value) === "0.0";
   const along = (value, more, less) => flat(value) ? small("on the center line") : h("span", {}, `${cells(value)} `, small(value > 0 ? more : less));
@@ -809,6 +833,7 @@ function guideScreen() {
 setInterval(async () => {
   if (app.screen !== "guide" || document.hidden || !app.entry) return;
   const { entry, number } = app, v = version();
+  if (v.sending) return;
   if (v.unsent) {
     await sendDone(v, entry.id);
     if (!v.unsent && app.screen === "guide") draw();

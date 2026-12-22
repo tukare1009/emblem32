@@ -29,7 +29,7 @@ Avoided on purpose: the usual look for this subject, red on black with a large h
 
 ## Rules
 
-- **Type.** B612, drawn for aircraft displays, because the guide is read at arm's length in a dim room. Its Mono for every value. Sizes 12, 14, 16, 20, 28, 44. Nothing under 12; in the guide, values are 24 or more.
+- **Type.** B612, drawn for aircraft displays, because the guide is read at arm's length in a dim room. Its Mono for every value. Sizes 12, 14, 16, 20, 24, 28, 44. Nothing under 12; in the guide, values are 24 or more.
 - **Space.** 4, 8, 12, 16, 24, 32, 48. Square corners. Hairlines, never shadows.
 - **Color.** Dark is true black for a dim room and an OLED phone; light is drafting-film grey, not white, so the emblem's own white still shows. Yellow is always a fill behind black, so it holds in both.
 - **Labels** are lowercase nouns, buttons are verbs. No greetings, no exclamation marks, no icons where a word fits.
@@ -51,4 +51,6 @@ The theme control is one small half-filled circle at the end of the top line.
 
 ## Privacy
 
-It listens on this computer only, asks nothing of the internet, and keeps pictures in `~/.emblem32`. Opening it to a phone is a separate, deliberate step: it then also listens on the home network, behind a key in the address, until the app is closed.
+It listens on this computer only and keeps pictures in `~/.emblem32`. The one thing it ever fetches from the internet is the subject finder, when its button is pressed. No picture leaves the computer.
+
+Opening it to a phone is a separate, deliberate step: it then also listens on the home network, behind a key in the address, until that is closed again or the app stops. The connection is plain HTTP, so someone already able to read the traffic of that network could read the key. Open it at home, not on a public network.

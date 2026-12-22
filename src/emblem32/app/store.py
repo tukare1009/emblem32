@@ -11,9 +11,10 @@ from io import BytesIO
 from pathlib import Path
 from typing import Any
 
-from PIL import Image, ImageOps
+from PIL import Image
 
 from ..layers import Layer
+from ..simplify import normalize
 
 LONGEST = 2400  # pictures are stored no larger than this
 LARGEST_FILE = 40 * 2**20
@@ -31,11 +32,7 @@ def read_picture(data: bytes) -> Image.Image:
         with Image.open(BytesIO(data)) as source:
             if source.width * source.height > 120_000_000:
                 raise BadRequest("That picture is too large. Use one under 120 megapixels.")
-            image = ImageOps.exif_transpose(source)
-            if image.has_transparency_data:
-                image = image.convert("RGBA")
-                image = Image.alpha_composite(Image.new("RGBA", image.size, "white"), image)
-            image = image.convert("RGB")
+            image = normalize(source)
     except BadRequest:
         raise
     except Exception as error:
@@ -118,7 +115,9 @@ class Store:
     def add_version(self, key: str, version: Json) -> Json:
         with self._lock:
             entry = self.get(key)
-            version["number"] = max((v["number"] for v in entry["versions"]), default=0) + 1
+            # A removed version's number is not used again: a phone may still hold its guide.
+            used = [entry.get("last", 0), *(v["number"] for v in entry["versions"])]
+            version["number"] = entry["last"] = max(used) + 1
             version["done"] = []
             entry["versions"].append(version)
             self._write(self.folder(key), entry)

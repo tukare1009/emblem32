@@ -5,6 +5,7 @@ asked to, behind a key, until the app is closed.
 """
 
 import hmac
+import ipaddress
 import json
 import os
 import re
@@ -12,8 +13,10 @@ import secrets
 import socket
 import threading
 import time
+import traceback
 import webbrowser
 from collections.abc import Callable
+from contextlib import suppress
 from http import HTTPStatus
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -62,15 +65,32 @@ class _Server(ThreadingHTTPServer):
     allow_reuse_address = os.name != "nt"
 
 
-def home_address() -> str | None:
-    """This computer's address on the home network. Nothing is sent to find it."""
+_SHARED_BY_VPNS = ipaddress.ip_network("100.64.0.0/10")
+
+
+def home_addresses() -> list[str]:
+    """This computer's addresses that could be on the home network, the likeliest first.
+
+    The default route alone would name the tunnel of a VPN. Nothing is sent to find them.
+    """
+    found = []
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
         try:
             probe.connect(("192.0.2.1", 9))  # a documentation address; UDP connect sends nothing
-            address = str(probe.getsockname()[0])
+            found.append(str(probe.getsockname()[0]))
         except OSError:
-            return None
-    return None if address.startswith("127.") else address
+            pass
+    with suppress(OSError):
+        found += socket.gethostbyname_ex(socket.gethostname())[2]
+
+    def at_home(address: str) -> bool:
+        ip = ipaddress.ip_address(address)
+        special = ip.is_loopback or ip.is_link_local or ip in _SHARED_BY_VPNS
+        return ip.is_private and not special
+
+    # Home routers nearly always hand out 192.168; tunnels and virtual machines rarely do.
+    kept = [a for a in dict.fromkeys(found) if at_home(a)]
+    return sorted(kept, key=lambda a: not a.startswith("192.168."))
 
 
 def _number(value: Any, low: float, high: float, name: str) -> float:
@@ -81,6 +101,8 @@ def _number(value: Any, low: float, high: float, name: str) -> float:
 
 def cropped(picture: Image.Image, crop: Json) -> Image.Image:
     """The square window (left, top, side, in shares of the shorter edge) as 768 px."""
+    if not isinstance(crop, dict):
+        raise BadRequest("The crop needs left, top and side.")
     short = min(picture.size)
     side = _number(crop.get("side", 1), 0.05, 1, "The crop size") * short
     left = _number(crop.get("left", 0), -99, 99, "The crop") * short
@@ -96,6 +118,8 @@ def read_settings(asked: Json) -> Settings:
     spots = asked.get("spots") or []
     if not isinstance(spots, list) or len(spots) > 12:
         raise BadRequest("Mark at most 12 places.")
+    if not all(isinstance(s, dict) for s in spots):
+        raise BadRequest("A mark needs a place.")
     box = asked.get("box")
     if box is not None and (not isinstance(box, list) or len(box) != 4):
         raise BadRequest("The subject box needs four sides.")
@@ -131,8 +155,9 @@ def scan_code(text: str) -> list[str]:
 class Phone:
     """The door for a phone. Shut until `open` is called."""
 
-    def __init__(self, port: int) -> None:
+    def __init__(self, port: int, address: str = "") -> None:
         self.port = port
+        self.given = address  # to use instead of looking for one
         self.key = ""
         self.address: str | None = None
         self._server: _Server | None = None
@@ -141,14 +166,17 @@ class Phone:
     def open(self, handler: type[BaseHTTPRequestHandler]) -> str:
         with self._lock:
             if self._server is None:
-                self.address = home_address()
-                if self.address is None:
+                addresses = [self.given] if self.given else home_addresses()
+                if not addresses:
                     raise BadRequest("This computer is not on a network a phone could reach.")
+                self.address = addresses[0]
                 self.key = secrets.token_hex(6)
                 try:
                     self._server = _Server((self.address, self.port), handler)
                 except OSError as error:
-                    raise BadRequest(f"Port {self.port} is taken on the home network.") from error
+                    raise BadRequest(
+                        f"Port {self.port} on {self.address} cannot be used: {error.strerror}."
+                    ) from error
                 threading.Thread(target=self._server.serve_forever, daemon=True).start()
             return self.url()
 
@@ -173,10 +201,10 @@ def _json(value: Any, status: int = 200) -> Reply:
 class App:
     """What the server can do, apart from HTTP."""
 
-    def __init__(self, root: Path, port: int) -> None:
+    def __init__(self, root: Path, port: int, address: str = "") -> None:
         self.store = Store(root)
         self.builder = Builder(self.store)
-        self.phone = Phone(port)
+        self.phone = Phone(port, address)
 
     def state(self) -> Json:
         emblems: list[Json] = []
@@ -194,13 +222,13 @@ class App:
             "emblems": emblems,
             "finder": model_path() is not None,
             "phone": self.phone.url(),
-            "building": [j.id for j in self.builder.jobs.values() if not j.over],
+            "building": [j.id for j in list(self.builder.jobs.values()) if not j.over],
         }
 
     def emblem(self, key: str) -> Json:
         entry = self.store.get(key)
         entry["versions"] = [with_steps(v, unpack(v["layers"])) for v in entry["versions"]]
-        jobs = [j for j in self.builder.jobs.values() if j.emblem == key and not j.over]
+        jobs = [j for j in list(self.builder.jobs.values()) if j.emblem == key and not j.over]
         entry["job"] = jobs[-1].id if jobs else None
         return entry
 
@@ -229,11 +257,14 @@ class App:
             layers = unpack(asked["layers"])
             ok = 1 <= len(layers) <= MAX_LAYERS and all(v.shape in SHAPES for v in layers)
             for v in layers:
-                ok = ok and len(v.color) == 3 and v.opacity == 1 and v.outline is False
+                ok = ok and len(v.color) == 3 and v.opacity == 1
+                ok = ok and v.outline is False and isinstance(v.flip, bool)
                 for c in v.color:
                     _number(c, 0, 255, "A color")
-                for value in (v.cx, v.cy, v.sx, v.sy, v.theta):
+                for value in (v.cx, v.cy, v.theta):
                     _number(value, -99, 99, "A layer")
+                for value in (v.sx, v.sy):
+                    _number(value, 0.001, 99, "A layer's size")
         except (KeyError, TypeError) as error:
             raise BadRequest("Those layers could not be read.") from error
         if not ok:
@@ -264,6 +295,7 @@ def handler_for(app: App) -> type[BaseHTTPRequestHandler]:
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
         server_version = "emblem32"
+        timeout = 60  # so that a device that goes quiet does not hold a thread
         sys_version = ""
         routes: ClassVar[list[tuple[str, str, Callable[..., Reply]]]] = []
 
@@ -272,9 +304,12 @@ def handler_for(app: App) -> type[BaseHTTPRequestHandler]:
 
         # Who may ask
 
+        def _by_phone(self) -> bool:
+            return bool(self.connection.getsockname()[0] != "127.0.0.1")
+
         def _allowed(self) -> bool:
             host = self.headers.get("Host", "").rsplit(":", 1)[0]
-            if self.connection.getsockname()[0] != "127.0.0.1":  # the phone's door
+            if self._by_phone():
                 given = parse_qs(urlsplit(self.path).query).get("key", [""])[0]
                 if not given:
                     cookie = SimpleCookie(self.headers.get("Cookie", "")).get(_KEY)
@@ -304,16 +339,18 @@ def handler_for(app: App) -> type[BaseHTTPRequestHandler]:
             if self.command != "HEAD":
                 self.wfile.write(body)
 
-        def _body(self, most: int = 2**20) -> bytes:
-            size = int(self.headers.get("Content-Length") or 0)
+        def _read(self, most: int) -> bytes:
+            length = self.headers.get("Content-Length") or "0"
+            if not length.isdecimal() or "Transfer-Encoding" in self.headers:
+                raise BadRequest("The request does not say how long it is.")
+            size = int(length)
             if not 0 <= size <= most:
-                self.close_connection = True
                 raise BadRequest(f"That file is too large. The limit is {most // 2**20} MB.")
             return self.rfile.read(size)
 
         def _asked(self) -> Json:
             try:
-                value = json.loads(self._body() or b"{}")
+                value = json.loads(self.body or b"{}")
             except ValueError as error:
                 raise BadRequest("The request could not be read.") from error
             if not isinstance(value, dict):
@@ -333,6 +370,8 @@ def handler_for(app: App) -> type[BaseHTTPRequestHandler]:
                 self._send(_json({"error": "Refused: this did not come from the app."}, 403))
                 return
             try:
+                # Always read, or what is left over would pass for the next request.
+                self.body = self._read(LARGEST_FILE if path == "/api/emblems" else 2**20)
                 for method, pattern, action in self.routes:
                     found = re.fullmatch(pattern, path)
                     if method == ("GET" if self.command == "HEAD" else self.command) and found:
@@ -345,8 +384,12 @@ def handler_for(app: App) -> type[BaseHTTPRequestHandler]:
             except KeyError:
                 self.close_connection = True
                 self._send(_json({"error": "That is no longer here."}, HTTPStatus.NOT_FOUND))
-            except (BrokenPipeError, ConnectionError):
+            except (ConnectionError, TimeoutError):
                 self.close_connection = True
+            except Exception as error:
+                traceback.print_exc()
+                self.close_connection = True
+                self._send(_json({"error": f"The app made a mistake: {error!r}"}, 500))
 
         do_GET = do_HEAD = do_POST = do_PUT = do_DELETE = _answer
 
@@ -359,7 +402,7 @@ def handler_for(app: App) -> type[BaseHTTPRequestHandler]:
             if suffix not in _TYPES or not file.is_file():
                 raise KeyError(path)
             extra = {"Cache-Control": "max-age=604800" if suffix == ".woff2" else "no-cache"}
-            if name == "index.html" and app.phone.key and "key=" in self.path:
+            if name == "index.html" and self._by_phone() and "key=" in self.path:
                 extra["Set-Cookie"] = f"{_KEY}={app.phone.key}; HttpOnly; SameSite=Strict; Path=/"
             self._send((200, _TYPES[suffix], file.read_bytes()), extra)
 
@@ -368,7 +411,7 @@ def handler_for(app: App) -> type[BaseHTTPRequestHandler]:
 
         def upload(self) -> Reply:
             name = unquote(self.headers.get("X-Name", ""))
-            return _json(app.store.add(self._body(LARGEST_FILE), name), 201)
+            return _json(app.store.add(self.body, name), 201)
 
         def events(self, job_id: str) -> Reply:
             """Progress as server-sent events; ends the connection when the build does."""
@@ -451,12 +494,14 @@ def serve(
     root: Path | None = None,
     port: int = 8732,
     *,
+    address: str = "",
     open_browser: bool = True,
     ready: Callable[[str], None] = print,
 ) -> None:
-    """Run the app until it is interrupted."""
-    app = App(root or Path.home() / ".emblem32", port)
+    """Run the app until it is interrupted. `address` is where a phone would reach it."""
+    app = App(root or Path.home() / ".emblem32", port, address)
     server = _Server(("127.0.0.1", port), handler_for(app))
+    app.phone.port = server.server_address[1]
     url = f"http://127.0.0.1:{server.server_address[1]}/"
     ready(f"emblem32 is at {url}  (Ctrl+C to stop)")
     if open_browser:

@@ -5,6 +5,7 @@ import secrets
 import threading
 import time
 from collections.abc import Iterator
+from contextlib import suppress
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -76,7 +77,8 @@ class Builder:
         return job
 
     def _work(self) -> None:
-        warm_up()  # so that the first person to press build does not wait for the compiler
+        with suppress(Exception):  # whatever is wrong, a build will say so where it can be read
+            warm_up()  # so that the first person to press build does not wait for the compiler
         self.warm.set()
         while True:
             self._run(self._waiting.get())

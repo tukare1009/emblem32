@@ -114,7 +114,7 @@ ul, ol { list-style: none; padding: 0; }
 .split::after { content: "\2190\2192"; position: absolute; top: 50%; left: 6px; width: 32px; background: #000; color: #fff; text-align: center; font: 12px/20px "B612 Mono"; outline: 1px solid #fff; }
 .empty { position: absolute; display: grid; place-content: center; gap: 16px; text-align: center; padding: 24px; cursor: pointer; }
 .empty strong { font-size: 20px; line-height: 28px; font-weight: 400; }
-.dropping .empty, .dropping .window { outline: 3px solid var(--hand); }
+.dropping .empty, .dropping .window { outline: 3px solid var(--text); }
 
 /* Controls */
 .group { padding: 0 0 16px; margin: 0 0 16px; border-bottom: 1px solid var(--line); }
