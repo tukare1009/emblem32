@@ -152,7 +152,11 @@ def parser() -> argparse.ArgumentParser:
         "shadow, in the colors of a poster",
     )
     flat.add_argument("--palette", choices=tuple(PALETTES), default="ember", help="art: the poster")
-    flat.add_argument("--mustache", action="store_true", help="art: the face has a mustache")
+    flat.add_argument(
+        "--mustache",
+        action=argparse.BooleanOptionalAction,
+        help="art: draw a mustache, or not (default: if the face has one)",
+    )
     flat.add_argument(
         "--halves",
         choices=("auto", "match", "free"),
@@ -284,7 +288,7 @@ def _check_flags(p: argparse.ArgumentParser, args: argparse.Namespace) -> None:
 
 def _draw_flat(args: argparse.Namespace, outdir: Path) -> int:
     from .flat import Settings, Spot, draw_emblem
-    from .flat.face import fetch_face_models
+    from .flat.face import can_run, face_models, fetch_face_models
     from .flat.subject import fetch_model, model_path
     from .flat.write import write_emblem
 
@@ -314,8 +318,10 @@ def _draw_flat(args: argparse.Namespace, outdir: Path) -> int:
     except (OSError, ValueError) as error:
         print(f"emblem32: {error}", file=sys.stderr)
         return 1
-    if emblem.kind != "drawing" and model_path() is None:
-        _say("Photographs come out better with the subject finder: add --fetch-finder once.")
+    lacking = model_path() is None or (can_run() and face_models() is None)
+    if emblem.kind != "drawing" and lacking:
+        _say("Photographs come out better with the finder of subjects and faces: add")
+        _say("--fetch-finder once.")
     _say(
         f"{len(emblem.layers)} layers, {len(emblem.colors)} colors, a {emblem.kind}, "
         f"{emblem.seconds:.0f}s -> {outdir}"

@@ -146,6 +146,11 @@ def test_a_change_is_kept_beside_the_original(client: Client, scene: Image.Image
     layers = client.json("GET", f"/api/emblems/{key}")["versions"][0]["layers"]
     changed = client.json("POST", f"/api/emblems/{key}/1", {"layers": layers[:-1]}, 201)
     assert changed["number"] == 2 and changed["from"] == 1
+    assert "palette" not in changed["asked"]
+    repainted = {"layers": layers[:-1], "palette": "harbor"}
+    third = client.json("POST", f"/api/emblems/{key}/1", repainted, 201)
+    assert third["asked"]["palette"] == "harbor"
+    client.json("DELETE", f"/api/emblems/{key}/3")
 
     strange = [
         [],
@@ -205,6 +210,13 @@ def test_a_build_that_fails_says_why(
     key = client.json("POST", "/api/emblems", png(scene), 201)["id"]
     job = client.json("POST", f"/api/emblems/{key}/build", {}, 202)["job"]
     assert b"out of paint" in client.ask("GET", f"/api/jobs/{job}")[2]
+
+    def unfit(*args: object) -> None:
+        raise ValueError("no face was found")
+
+    monkeypatch.setattr(jobs, "draw_emblem", unfit)
+    job = client.json("POST", f"/api/emblems/{key}/build", {}, 202)["job"]
+    assert b'"No face was found."' in client.ask("GET", f"/api/jobs/{job}")[2]
 
 
 def test_requests_that_make_no_sense_are_explained(client: Client, scene: Image.Image) -> None:

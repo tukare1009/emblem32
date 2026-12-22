@@ -23,6 +23,7 @@ from .sheet import Arr, ellipse
 
 MODEL_URL = "https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx"
 MODEL_SHA256 = "309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8"
+NOT_IT = "the download is not the file that was expected; nothing was kept"
 Box = tuple[float, float, float, float]  # left, top, right, bottom, in canvas widths
 
 
@@ -59,7 +60,8 @@ def download(url: str) -> bytes:
         curl = shutil.which("curl")
         if curl is None or not isinstance(error.reason, ssl.SSLCertVerificationError):
             raise
-        command = [curl, "-fsSL", "--proto", "=https", "--max-time", "60", "--", url]
+        patience = ["--connect-timeout", "20", "--speed-limit", "1000", "--speed-time", "30"]
+        command = [curl, "-fsSL", "--proto", "=https", *patience, "--", url]
         got = subprocess.run(command, capture_output=True, check=False)
         if got.returncode != 0:
             raise
@@ -76,7 +78,7 @@ def fetch_model(url: str = MODEL_URL, sha256: str = MODEL_SHA256) -> Path:
 def keep(data: bytes, name: str, sha256: str) -> Path:
     """Save a download, if it is what was expected."""
     if hashlib.sha256(data).hexdigest() != sha256:
-        raise ValueError("the download is not the file that was expected; nothing was kept")
+        raise ValueError(NOT_IT)
     path = cache_dir() / name
     path.parent.mkdir(parents=True, exist_ok=True)
     part = path.with_suffix(".part")

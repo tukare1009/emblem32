@@ -107,6 +107,8 @@ def _calm(level: Arr, mask: Arr, near: Arr, unit: float, wide: float, least: flo
 def _masses(lab: Arr, part: Arr, inside: Arr, near: Arr, unit: float, relight: float) -> Arr:
     """Four tones for the skin, two each for hair and clothes."""
     skin = (part == SKIN) | (part == BODY)
+    if skin.sum() < 200:
+        raise ValueError("too little of the face can be seen in this picture")
     light = fill(lab, skin)[..., 0]
     # Part of the light that falls across the whole face is taken away.
     even = light - relight * (soften(light, 0.3 * unit) - np.median(light[skin]))

@@ -17,7 +17,7 @@ from ..shapes import SHAPE_IDS
 from .budget import MARKED, fit_budget
 from .compose import Chains, Look, Problem, Stack, improve, settle
 from .draw import render
-from .face import PARTS, Face, face_models, find_face, is_human, name_parts
+from .face import PARTS, Face, can_run, face_models, find_face, has_mustache, is_human, name_parts
 from .mirror import center, even_out
 from .outline import coverage
 from .photo import photo_sheet
@@ -59,7 +59,7 @@ class Settings:
     kind: str = "auto"  # or one of KINDS
     style: str = "clean"  # or "art", for faces: light and shadow in the colors of a poster
     palette: str = "ember"  # which poster, one of PALETTES
-    mustache: bool = False  # draw one; the art style cannot tell it from a shadow
+    mustache: bool | None = None  # draw one, in the art style; None decides by looking
     mirror: bool | None = None  # make both halves match; None decides by looking
     box: Box | None = None  # where the subject is, if it has to be told
     spots: tuple[Spot, ...] = field(default=())
@@ -138,6 +138,8 @@ def _person(image: Arr, settings: Settings) -> tuple[Face, Arr, Path] | None:
     models = face_models()
     if models is None:
         if insist:
+            if not can_run():
+                raise ValueError("the face finder cannot run on this kind of computer")
             raise ValueError("drawing a face needs the face finder; fetch it first")
         return None
     face = find_face(image, models)
@@ -354,7 +356,10 @@ def _poster(
     assert person is not None  # it is an error in this style
     face, parts, models = person
     most = settings.layers
-    sheet = best_poster(image, face, parts, models, settings.palette, settings.mustache, most)
+    mustache = settings.mustache
+    if mustache is None:
+        mustache = has_mustache(image, face, models)
+    sheet = best_poster(image, face, parts, models, settings.palette, mustache, most)
     sheet = _focused(sheet, settings)
     goal, look = sheet.without_marks(), Look(layers=max(most - len(sheet.marks), 1))
     plan, chains = _ART[settings.effort], _EFFORT[settings.effort][0]

@@ -196,6 +196,35 @@ def test_a_face_that_is_not_there_is_an_error_only_if_asked_for(
     assert make_sheet(seen[0], Settings())[1] != "face"
     with pytest.raises(ValueError, match="fetch"):
         make_sheet(seen[0], Settings(kind="face"))
+    monkeypatch.setattr(build, "can_run", lambda: False)
+    with pytest.raises(ValueError, match="cannot run"):
+        make_sheet(seen[0], Settings(kind="face"))
+
+
+@pytest.mark.parametrize("style", ["clean", "art"])
+def test_a_face_without_skin_is_refused_in_words(
+    seen: tuple[Arr, Face, Arr], monkeypatch: pytest.MonkeyPatch, style: str
+) -> None:
+    dark = np.zeros_like(seen[2])
+    dark[HAIR] = 1
+    monkeypatch.setattr(build, "name_parts", lambda *_: dark)
+    with pytest.raises(ValueError, match="too little"):
+        draw_emblem(seen[0], Settings(kind="face", style=style, effort="quick", mustache=False))
+
+
+def test_a_face_far_away_or_half_out_of_the_picture_is_drawn() -> None:
+    image, face, parts = someone(0.02)
+    for scale, down in ((0.25, 0.0), (1.0, 0.45)):
+        size = round(256 * scale)
+        points = (face.points - 0.5) * scale + [0.5, 0.5 + down]
+        small = np.zeros((6, 256, 256), np.float32)
+        small[GROUND] = 1
+        top = round(128 - size / 2 + 256 * down)
+        left, rows = 128 - size // 2, min(size, 256 - top)
+        for k in range(6):
+            part = cv2.resize(parts[k], (size, size), interpolation=cv2.INTER_AREA)
+            small[k, top : top + rows, left : left + size] = part[:rows]
+        assert len(portrait_sheet(image, Face(points, 18.0, 0.0), small, 32).palette) > 1
 
 
 def test_the_face_models_are_checked_before_they_are_kept(
@@ -212,6 +241,11 @@ def test_the_face_models_are_checked_before_they_are_kept(
     )
     with pytest.raises(ValueError, match="not the file"):
         faces.fetch_face_models()
+    good = getattr(faces, "download")  # noqa: B009
+    monkeypatch.setattr(faces, "download", lambda url: b"<html>not here</html>")
+    with pytest.raises(ValueError, match="not the file"):
+        faces.fetch_face_models()
+    monkeypatch.setattr(faces, "download", good)
     assert faces.face_models() is None
     right = {n: hashlib.sha256(n.encode()).hexdigest() for n in (faces.DETECTOR, faces.MESH)}
     right[faces.PARTS] = hashlib.sha256(b"parts").hexdigest()

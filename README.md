@@ -77,13 +77,15 @@ A person's face is found by itself and drawn part by part. There is a second sty
 uv run emblem32 portrait.jpg -o runs/portrait --style art --palette ember
 ```
 
-![A painting, its emblem in the clean style, and the art style in two palettes](docs/images/art-style.png)
+![Two paintings, their emblems in the clean style, and the art style in all four palettes](docs/images/art-style.png)
 
-*Vermeer's* Girl with a Pearl Earring*, the clean style, and the art style as* ember *and* orchid.
+*Vermeer's Girl with a Pearl Earring and Leonardo's Mona Lisa: the painting, the clean style, then the
+art style as ember and orchid, and as harbor and moss.*
 
 The palettes are `ember`, `harbor`, `orchid` and `moss`; in the app, a finished emblem changes
-from one to another at a press. Crop close to the face. Add `--mustache` if there is one, since it
-cannot be told from a shadow. This style takes a minute or two.
+from one to another at a press. Crop close to the face. A mustache is
+found by itself; `--mustache` and `--no-mustache` overrule that, since a thin or white one can be
+missed. This style takes a minute or two.
 
 ### The guide
 
@@ -98,7 +100,7 @@ from the center lines. Every value in it is one the emblem was built from.
 | `--detail 0` to `1` | It is too busy, or too bare |
 | `--colors N`, `--layers N` | You want fewer |
 | `--subject L,T,R,B` | The wrong thing was cut out of a photograph |
-| `--halves match` or `free` | The two halves should mirror each other, or should not |
+| `--halves match` or `free` | The two halves should mirror each other, or should not. A face has its own rules, so this and `--detail` do nothing for one |
 | `--kind face`, `photo`, `drawing` or `scene` | It took the picture for something else. In the app, press the right one next to the finished emblem |
 
 What works best is one subject, from the front or the side, with bold shapes and clear

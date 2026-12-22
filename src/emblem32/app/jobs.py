@@ -112,6 +112,9 @@ class Builder:
             job.tell(state="stopped")
         except KeyError:
             job.tell(state="failed", error="This emblem was removed while it was being built.")
+        except ValueError as error:  # something about the picture or the settings
+            words = str(error)
+            job.tell(state="failed", error=f"{words[:1].upper()}{words[1:]}.")
         except Exception as error:  # the person must hear about it, whatever it was
             job.tell(state="failed", error=f"The build stopped on an error: {error}")
 

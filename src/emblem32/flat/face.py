@@ -15,8 +15,9 @@ from typing import Any, NamedTuple
 import cv2
 import numpy as np
 
+from .color import oklab
 from .sheet import Arr
-from .subject import cache_dir, download, keep, model_path
+from .subject import NOT_IT, cache_dir, download, keep, model_path
 
 # Points of the face mesh, in order around each part. "Left" is left in the picture.
 OVAL = [10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378, 400, 377] + [
@@ -175,9 +176,14 @@ def is_human(face: Face, parts: Arr) -> bool:
     return bool(share[BODY] + share[CLOTHES] > 0.005 or share[HAIR] > 0.15)
 
 
+def can_run() -> bool:
+    """Whether the networks can run here: there is no build of their engine for Intel Macs."""
+    return find_spec("ai_edge_litert") is not None
+
+
 def face_models() -> Path | None:
     """The folder with all three networks, if they are here and whole."""
-    if find_spec("ai_edge_litert") is None:
+    if not can_run():
         return None
     whole = all(model_path(sha, name) for name, sha in _SHA256.items())
     return cache_dir() if whole else None
@@ -185,11 +191,15 @@ def face_models() -> Path | None:
 
 def fetch_face_models() -> None:
     """Download the networks, check them, and keep them. Once is enough."""
-    if find_spec("ai_edge_litert") is None or face_models() is not None:
+    if not can_run() or face_models() is not None:
         return
-    with zipfile.ZipFile(io.BytesIO(download(_URL + _POINTS))) as bundle:
-        for name in (DETECTOR, MESH):
-            keep(bundle.read(name), name, _SHA256[name])
+    try:
+        with zipfile.ZipFile(io.BytesIO(download(_URL + _POINTS))) as bundle:
+            found = {name: bundle.read(name) for name in (DETECTOR, MESH)}
+    except (zipfile.BadZipFile, KeyError) as error:
+        raise ValueError(NOT_IT) from error
+    for name, data in found.items():
+        keep(data, name, _SHA256[name])
     keep(download(_URL + _PARTS), PARTS, _SHA256[PARTS])
 
 
@@ -240,11 +250,56 @@ def name_parts(image: Arr, model: Path) -> Arr:
     )
 
 
+def _filled(points: Arr, size: int) -> Arr:
+    out = np.zeros((size, size), np.uint8)
+    cv2.fillPoly(out, [np.round(points * size).astype(np.int32)], (1,))
+    return out > 0
+
+
+def has_mustache(image: Arr, face: Face, models: Path) -> bool:
+    """Whether the upper lip has hair on it.
+
+    Shadow alone looks much the same, so three signs are weighed: what the network calls hair,
+    how much darker the lip is than the cheeks, and how much rougher. The weights were fitted
+    on 32 portraits and then tried on 37 others: 34 right, and no mustache seen where none was.
+    """
+    size = 512
+    points = face.points * image.shape[0]
+    oval = points[OVAL]
+    left, right = (points[e].mean(0) for e in EYES)
+    # An upright close look, the same for every picture.
+    middle = (oval.max(0) + oval.min(0)) / 2
+    lean = math.degrees(math.atan2(right[1] - left[1], right[0] - left[0]))
+    scale = size / (1.5 * float(np.ptp(oval[:, 1])))
+    turn = cv2.getRotationMatrix2D((float(middle[0]), float(middle[1])), lean, scale)
+    turn[:, 2] += size / 2 - middle
+    how = cv2.INTER_AREA if scale < 1 else cv2.INTER_CUBIC
+    close = cv2.warpAffine(image, turn, (size, size), flags=how, borderMode=cv2.BORDER_REPLICATE)
+    points = (points @ turn[:, :2].T + turn[:, 2]) / size
+
+    below = np.array([0, 0.012 * float(np.ptp(points[OVAL][:, 1]))])
+    lip = np.vstack([points[[98, 2, 327]] + below, points[[291, 270, 0, 40, 61]]])
+    upper = _filled(lip, size) & ~_filled(points[LIPS], size)
+    cheeks = _filled(points[[205, 50, 101, 36]], size) | _filled(points[[425, 280, 330, 266]], size)
+    if not upper.any() or not cheeks.any():
+        return False
+    light = oklab(close)[..., 0].astype(np.float32)
+    smooth = cv2.GaussianBlur(light, (0, 0), 4)
+    rough = light - smooth
+    hair = max(float(name_parts(close, models / PARTS)[HAIR][upper].mean()), 0.01)
+    darker = float(smooth[cheeks].mean() - smooth[upper].mean())
+    rougher = float(rough[upper].std() / (rough[cheeks].std() + 0.004))
+    sign = 3.04 * math.log10(hair) + 14.1 * darker + 0.75 * math.log(max(rougher, 0.01)) + 1.57
+    return sign > 0
+
+
 __all__ = [
     "Face",
+    "can_run",
     "face_models",
     "fetch_face_models",
     "find_face",
+    "has_mustache",
     "is_human",
     "look_again",
     "name_parts",

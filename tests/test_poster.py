@@ -2,6 +2,7 @@
 
 from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
 import cv2
 import numpy as np
@@ -10,7 +11,7 @@ from test_face import someone
 
 from emblem32.flat import Settings, build, draw_emblem, poster
 from emblem32.flat.draw import render
-from emblem32.flat.face import EYES, IRISES, LIPS, OTHER, Face
+from emblem32.flat.face import EYES, IRISES, LIPS, OTHER, Face, has_mustache
 from emblem32.flat.poster import best_poster, likeness, poster_sheet, reading, value
 from emblem32.flat.sheet import SIZE, Arr, Sheet, regions_of
 from emblem32.kinds import PALETTES
@@ -33,6 +34,7 @@ def seen(monkeypatch: pytest.MonkeyPatch) -> Person:
     monkeypatch.setattr(build, "face_models", lambda: Path("models"))
     monkeypatch.setattr(build, "find_face", lambda *_: person[1])
     monkeypatch.setattr(build, "name_parts", lambda *_: person[2])
+    monkeypatch.setattr(build, "has_mustache", lambda *_: False)
     monkeypatch.setattr(poster, "look_again", lambda *_: (12.0, person[1].points))
     return person
 
@@ -82,6 +84,46 @@ def test_a_mustache_is_drawn_only_if_asked_for() -> None:
     changed = np.argwhere(without != with_one) / SIZE
     assert 0.002 < len(changed) / SIZE**2 < 0.05
     assert changed[:, 0].min() > 0.5 and changed[:, 0].max() < 0.7  # nose to chin
+
+
+def with_mustache(person: Person) -> Person:
+    """Points that the detector needs, and hair on the upper lip."""
+    image, face, parts = person
+    points = face.points.copy()
+    points[[61, 291, 40, 270, 0]] = [
+        [0.43, 0.6],
+        [0.57, 0.6],
+        [0.46, 0.58],
+        [0.54, 0.58],
+        [0.5, 0.575],
+    ]
+    points[[205, 50, 101, 36]] = [[0.38, 0.58], [0.34, 0.52], [0.4, 0.49], [0.43, 0.54]]
+    points[[425, 280, 330, 266]] = [[0.62, 0.58], [0.66, 0.52], [0.6, 0.49], [0.57, 0.54]]
+    noise = np.random.default_rng(0).integers(0, 60, (512, 512, 1))
+    y, x = np.mgrid[:512, :512] / 512
+    lip = (abs(y - 0.558) < 0.018) & (abs(x - 0.5) < 0.07)
+    return np.where(lip[..., None], noise, image).astype(np.uint8), Face(points, 18.0, 0.0), parts
+
+
+def test_a_mustache_is_found_and_can_be_overruled(
+    seen: Person, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(build, "has_mustache", has_mustache)
+    image, face, _ = with_mustache(someone())
+    monkeypatch.setattr("emblem32.flat.face.name_parts", lambda *_: np.full((6, 512, 512), 0.02))
+    assert has_mustache(image, face, Path("models"))
+    assert not has_mustache(someone()[0], face, Path("models"))
+    monkeypatch.setattr(build, "find_face", lambda *_: face)
+    told = []
+
+    def heard(*asked: Any) -> Sheet:
+        told.append(asked[5])
+        return best_poster(*asked)
+
+    monkeypatch.setattr(build, "best_poster", heard)
+    for wish in (None, False, True):
+        draw_emblem(image, replace(ART, mustache=wish))
+    assert told == [True, False, True]
 
 
 def test_glasses_are_two_whole_rings_on_top(seen: Person, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -158,6 +158,10 @@ def portrait_sheet(image: Arr, face: Face, parts: Arr, layers: int = 32, colors:
     if body.any():
         page.paint(body, tone(body))
     skin = part == SKIN
+    if not skin.any():
+        raise ValueError("too little of the face can be seen in this picture")
+    if not (skin & ~features).any():
+        features &= ~skin
     bare = fill(lab, skin & ~features)
     level = _tones(bare, skin, 2, 0.065, 0.045 * unit, 0.02)
     whole = tone(skin & ~features)
@@ -250,11 +254,11 @@ def portrait_sheet(image: Arr, face: Face, parts: Arr, layers: int = 32, colors:
         color[0] = min(color[0], whole[0] - 0.16)
         mark(3, brows, color)
 
-    lips = _polygon(points[LIPS])
-    red = np.median(lab[lips], 0).astype(np.float64) * [1, 1.15, 1.15]
-    mark(6, [lips], red)
-    if points[14, 1] - points[13, 1] > 0.03 * tall:
-        mouth = _polygon(points[MOUTH])
+    lips, mouth = _polygon(points[LIPS]), _polygon(points[MOUTH])
+    if lips.any():
+        red = np.median(lab[lips], 0).astype(np.float64) * [1, 1.15, 1.15]
+        mark(6, [lips], red)
+    if points[14, 1] - points[13, 1] > 0.03 * tall and mouth.any():
         teeth = np.percentile(lab[mouth][:, 0], 60) > 0.6
         mark(2, [mouth], np.array([0.93, 0, 0.01]) if teeth else ink)
     else:

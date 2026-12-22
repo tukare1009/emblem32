@@ -142,7 +142,7 @@ def test_an_option_the_engine_would_ignore_is_refused(
 
 @pytest.mark.parametrize(
     "flags",
-    [["--style", "art", "--detail", "1"], ["--palette", "moss"], ["--mustache"]],
+    [["--style", "art", "--detail", "1"], ["--palette", "moss"], ["--mustache"], ["--no-mustache"]],
 )
 def test_an_option_of_the_other_style_is_refused(
     flags: list[str], capsys: pytest.CaptureFixture[str]

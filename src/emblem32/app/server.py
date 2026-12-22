@@ -31,7 +31,7 @@ from PIL import Image
 
 from ..flat import Settings, Spot
 from ..flat.draw import render, svg, svg_path
-from ..flat.face import face_models, fetch_face_models
+from ..flat.face import can_run, face_models, fetch_face_models
 from ..flat.guide import page, text
 from ..flat.outline import half_sizes
 from ..flat.subject import fetch_model, model_path
@@ -133,7 +133,7 @@ def read_settings(asked: Json) -> Settings:
             kind=str(asked.get("kind", "auto")),
             style=str(asked.get("style", "clean")),
             palette=str(asked.get("palette", "ember")),
-            mustache=bool(asked.get("mustache", False)),
+            mustache=None if asked.get("mustache") is None else bool(asked["mustache"]),
             mirror=None if asked.get("mirror") is None else bool(asked["mirror"]),
             effort=str(asked.get("effort", "full")),
             seed=int(_number(asked.get("seed", 0), 0, 10**6, "The seed")),
@@ -225,7 +225,7 @@ class App:
             )
         return {
             "emblems": emblems,
-            "finder": model_path() is not None and face_models() is not None,
+            "finder": model_path() is not None and (face_models() is not None or not can_run()),
             "palettes": PALETTES,
             "phone": self.phone.url(),
             "building": [j.id for j in list(self.builder.jobs.values()) if not j.over],
@@ -284,6 +284,8 @@ class App:
                 f"An emblem has 1 to {MAX_LAYERS} layers, each a known shape and color."
             )
         version = {k: old[k] for k in ("seconds", "kind", "asked")}
+        if asked.get("palette") in PALETTES and isinstance(old["asked"], dict):
+            version["asked"] = {**old["asked"], "palette": asked["palette"]}  # it was repainted
         version |= {"made": time.time(), "from": number, "layers": asked["layers"]}
         return with_steps(self.store.add_version(key, version), layers)
 

@@ -40,7 +40,7 @@ What was decided, why, and what was tried and dropped. Newest thinking wins; an 
 
 **A line counts as drawing when it has one color on both sides**, however thick it is: a mouth, a whisker, teeth. A line between two colors only repeats an edge the colors already show, so only thin ones are taken out. Treating every thick line as a line lost an outlined mask its outline.
 
-**What was marked by hand is never given up**, neither cleaned away as a speck, nor dropped to save a layer, nor swallowed by a neighbor of its own color. In a photograph it gets a tone of its own if no other comes near. The limit is a thing about 1.5 percent of the width across; below that nothing would show at the size the game draws an emblem. Before this a mark only raised a part's weight, and the pale whites of a small pair of eyes still lost to dark lines nearby.
+**What was marked by hand is never given up**, neither cleaned away as a speck, nor dropped to save a layer, nor swallowed by a neighbor of its own color. In a photograph it gets a tone of its own if no other comes near. A face is the exception: there a mark only makes its place count more. The limit is a thing about 1.5 percent of the width across; below that nothing would show at the size the game draws an emblem. Before this a mark only raised a part's weight, and the pale whites of a small pair of eyes still lost to dark lines nearby.
 
 Tried and dropped: a tone of its own for eyes found automatically, as marked spots get (one of four faces gained contrast, one lost its studs, two barely changed); letting small parts share the weight of a strong mark next to them (no help on drawings, worse on two of ten photographs); a larger budget for drawings (no feature came back, and one got busier); always putting back a small dark mark near the eyes after parts were cut (no difference on any of eight faces); holding the eyes the finder picks in drawings (on six of seven even drawings they were kept anyway, and on the wizard, which loses them, it picks the ends of the moustache); merging tones before the parts are laid out (it merged the wrong ones, since their colors change afterwards).
 
@@ -58,7 +58,7 @@ Tried and dropped: a tone of its own for eyes found automatically, as marked spo
 
 **A mask is not a person.** The face network is as sure of a carved face as of a real one, so a person also needs skin where the face is, and a neck, clothes or a fair amount of hair. This was set on 12 photographs of 9 people and two Noh masks, a small sample. A bald head cropped tight is missed, and has to be chosen by hand.
 
-Tried and dropped: finding a mustache by comparing the upper lip with the cheeks (a shadow gives the same numbers), which is why it is a setting.
+A mustache is found by weighing three signs: hair as the network names it, darkness and roughness, each against the cheeks. Darkness alone could not tell it from a shadow. Fitted on 32 portraits, then tried once on 37 others: 34 right, no false alarm, three missed (two faint, one white). Labels were set by eye, two pictures left out as unclear. `--mustache` and `--no-mustache` overrule it.
 
 ## The art style
 

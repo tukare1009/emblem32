@@ -36,7 +36,7 @@ the cover is built beneath them.
 into four tones of light, hair and clothes into two each, and every tone gets a color of the
 chosen poster. Eyes and mouth are first drawn a little larger, and light is evened out by a
 part. Then the pen goes over what light alone would lose: the iris and the upper lid, the line
-of the mouth or the teeth, glasses, and a mustache if asked for. Several drafts are made, with
+of the mouth or the teeth, glasses, and a mustache if there is one. Several drafts are made, with
 more or less even light and rounder or sharper masses, and the best is kept.
 
 **The budget** (`flat/budget.py`). Each part is given a rough price in shapes and a worth:
