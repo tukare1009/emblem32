@@ -1,0 +1,49 @@
+# Decisions
+
+What was decided, why, and what was tried and dropped. Newest thinking wins; an entry is edited when it turns out wrong.
+
+## What is being made
+
+**A flat, deliberate drawing, not the closest pixels.** The first engine lowers the pixel error, and more search made its pictures busier, not better: 32 shapes spent on shading leave none for the eyes. The new engine first decides what the drawing is (the *sheet*: a few flat parts in a few colors) and then covers that sheet with shapes. It is a separate engine, and the old ones stay available with `--engine cpu` and `--engine torch`.
+
+**All layers opaque, colors fixed before the search.** Translucent layers make mud and are hard to copy by hand. It also makes scoring simple: what a shape changes can be summed along its outline instead of over its area, which is what makes thousands of tries a millisecond possible on a CPU.
+
+**A layer has a price.** With cheap layers the fit is tighter and the picture looks worse, because outlines get patched with small shapes. An edge that runs across the drawing's own edges also costs extra. That removed ragged joins.
+
+**The test of the objective.** Ten times the search must not look worse. It did under the old objective. It does not under this one.
+
+## The sheet
+
+**Parts are merged by the color step across their shared border**, not by their average colors, so a sky or a shaded ball stays one part.
+
+**Drawings and photographs take different paths.** Photographs failed at the sheet, not at the covering. In order of effect, what helped:
+
+1. Find the subject first and treat its ground separately. The finder is u2netp, a 4.6 MB model run through OpenCV, with GrabCut along the outline. Without it GrabCut works alone, and loses much of a subject that is close to its ground in color.
+2. Cut the sheet down to a number of parts that the layers can carry, giving up what matters least first.
+3. Raise contrast at the size of a feature.
+4. For a subject seen from the front, average the two halves before choosing tones. It removes one-sided light. A lopsided subject is left alone, and the choice can be made by hand (`--halves`).
+5. Keep the ground's hue and move its lightness until the outline shows.
+
+**Large parts count for more when parts are dropped.** With every part weighed by detail alone, a wolf lost its white cheeks and kept specks.
+
+**The borders of large parts are rounded off** away from features, because a photograph's borders are ragged and shapes cannot follow them.
+
+**Tones closer than 0.085 become one.** (Distance in OKLab, chroma raised by 15%.) They cannot be told apart at a glance and cost layers. It cleaned up a mask with a pale, evenly lit face.
+
+**Eyes get a tone of their own only when they would drown**: the darkest tone is a broad patch, and is clearly lighter than the darkest part of the eyes. Added to every face, the extra tone pushed out others and made a wolf worse.
+
+**The eye finder keeps two pairs, not one**, because horns and brows can look like eyes. It knows nothing about eyes, only about pairs of small marks at about half the height of an even subject. It still misses on some masks, which is what marking by hand is for.
+
+**A line counts as drawing when it has one color on both sides**, however thick it is: a mouth, a whisker, teeth. A line between two colors only repeats an edge the colors already show, so only thin ones are taken out. Treating every thick line as a line lost an outlined mask its outline.
+
+**What was marked by hand is never given up**, neither dropped nor swallowed by a neighbor of its own color. Before this a mark only raised a part's weight, and the pale whites of a small pair of eyes still lost to dark lines nearby.
+
+Tried and dropped: letting small parts share the weight of a strong mark next to them (no help on drawings, worse on two of ten photographs); a larger budget for drawings (no feature came back, and one got busier); always putting back a small dark mark near the eyes after parts were cut (no difference on any of eight faces); merging tones before the parts are laid out (it merged the wrong ones, since their colors change afterwards).
+
+## Shapes and guide
+
+**Every value is one a person can follow.** The game shows a 10 by 10 grid and no numbers, so places and sizes are given in tenths of a grid cell and turns in whole degrees, and the emblem is built from those rounded values. What the guide says is what the picture shows.
+
+**Halves round up**, so two matching sides never read 2.5 and 2.6.
+
+**The game's circle is not quite even.** Tests of symmetry therefore compare the layers, not the pixels.

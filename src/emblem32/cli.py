@@ -1,4 +1,4 @@
-"""Command line: emblem32 IMAGE [-o DIR] [options]."""
+"""Command line: `emblem32 IMAGE [-o DIR] [options]`."""
 
 import argparse
 import sys
@@ -8,6 +8,7 @@ from pathlib import Path
 from .focus import FeatureSpot
 from .layers import MAX_LAYERS, MAX_RES, SearchConfig
 from .pipeline import PALETTE_COLORS, POLYGON_COLORS, Options, build
+from .simplify import load_image, square
 
 
 class _Formatter(argparse.HelpFormatter):
@@ -32,6 +33,16 @@ def _say(line: str) -> None:
     print(line.encode(encoding, "backslashreplace").decode(encoding), flush=True)
 
 
+def _box(text: str) -> tuple[float, float, float, float]:
+    try:
+        left, top, right, bottom = (float(part) / 100 for part in text.split(","))
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"expected four numbers, got {text!r}") from None
+    if not (0 <= left < right <= 1 and 0 <= top < bottom <= 1):
+        raise argparse.ArgumentTypeError(f"{text!r} is not a box inside the picture")
+    return left, top, right, bottom
+
+
 def _at_least(low: int) -> type[int]:
     def parse(text: str) -> int:
         value = int(text)
@@ -54,7 +65,10 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("image", type=Path, help="source image")
     p.add_argument("-o", "--outdir", type=Path, help="output folder (default: <image>_emblem)")
     p.add_argument(
-        "--engine", choices=("cpu", "torch"), default=options.engine, help="which search to run"
+        "--engine",
+        choices=("flat", "cpu", "torch"),
+        default="flat",
+        help="flat composes a clean emblem; cpu and torch chase the closest match",
     )
     p.add_argument(
         "--device",
@@ -90,10 +104,10 @@ def parser() -> argparse.ArgumentParser:
     look.add_argument(
         "--colors",
         type=int,
-        default=options.colors,
         metavar="N",
-        help="flatten to N colors first; 0 matches the raw image "
-        f"(default: {PALETTE_COLORS} for flat art, {POLYGON_COLORS} when redrawing as polygons)",
+        help="most colors (flat: chosen by kind of picture; other engines: "
+        f"{PALETTE_COLORS} for flat art, {POLYGON_COLORS} when redrawing as polygons, "
+        "0 to match the raw image)",
     )
     look.add_argument(
         "--simplify",
@@ -115,6 +129,35 @@ def parser() -> argparse.ArgumentParser:
     )
     look.add_argument(
         "--no-faces", action="store_true", help="do not look for a face to zoom to and focus on"
+    )
+
+    flat = p.add_argument_group("flat engine")
+    flat.add_argument("--effort", choices=("quick", "full"), default="full")
+    flat.add_argument(
+        "--detail", type=float, default=0.5, help="from 0, the boldest, to 1, the finest"
+    )
+    flat.add_argument(
+        "--kind",
+        choices=("auto", "drawing", "photo", "scene"),
+        default="auto",
+        help="what the picture is; scene uses a photograph or painting whole",
+    )
+    flat.add_argument(
+        "--halves",
+        choices=("auto", "match", "free"),
+        default="auto",
+        help="match makes the left and right halves mirror each other",
+    )
+    flat.add_argument(
+        "--subject",
+        type=_box,
+        metavar="LEFT,TOP,RIGHT,BOTTOM",
+        help="where the subject is, in percent, if it is found wrongly",
+    )
+    flat.add_argument(
+        "--fetch-finder",
+        action="store_true",
+        help="download the 4.6 MB model that finds the subject of a photograph, once",
     )
 
     cpu = p.add_argument_group("cpu engine and final refinement")
@@ -179,9 +222,71 @@ def parser() -> argparse.ArgumentParser:
     return p
 
 
+FLAT_ONLY = ("effort", "detail", "kind", "halves", "subject", "fetch_finder")
+SHARED = ("image", "outdir", "engine", "seed", "layers", "colors", "focus")
+
+
+def _check_flags(p: argparse.ArgumentParser, args: argparse.Namespace) -> None:
+    """Refuse an option the chosen engine would ignore."""
+    flat = args.engine == "flat"
+    for name, value in vars(args).items():
+        if name in SHARED or value == p.get_default(name):
+            continue
+        if (name in FLAT_ONLY) != flat:
+            flag = "--" + name.replace("_", "-")
+            other = "--engine cpu or torch" if flat else "the flat engine"
+            p.error(f"{flag} only works with {other}")
+
+
+def _draw_flat(args: argparse.Namespace, outdir: Path) -> int:
+    from .flat import Settings, Spot, draw_emblem
+    from .flat.subject import fetch_model, model_path
+    from .flat.write import write_emblem
+
+    settings = Settings(
+        layers=args.layers,
+        colors=args.colors or 0,
+        detail=args.detail,
+        kind=args.kind,
+        mirror={"auto": None, "match": True, "free": False}[args.halves],
+        box=args.subject,
+        spots=tuple(Spot(s.x / 100, s.y / 100, s.radius / 100) for s in args.focus),
+        effort=args.effort,
+        seed=args.seed,
+    )
+    try:
+        if args.fetch_finder:
+            fetch_model()
+        emblem = draw_emblem(square(load_image(args.image)), settings)
+        write_emblem(emblem, args.image.stem, outdir)
+    except MemoryError:
+        print("emblem32: not enough memory", file=sys.stderr)
+        return 1
+    except (OSError, ValueError) as error:
+        print(f"emblem32: {error}", file=sys.stderr)
+        return 1
+    if emblem.kind != "drawing" and model_path() is None:
+        _say("Photographs come out better with the subject finder: add --fetch-finder once.")
+    _say(
+        f"{len(emblem.layers)} layers, {len(emblem.colors)} colors, a {emblem.kind}, "
+        f"{emblem.seconds:.0f}s -> {outdir}"
+    )
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     p = parser()
     args = p.parse_args(argv)
+    _check_flags(p, args)
+    if args.image.is_dir():
+        print(f"emblem32: {args.image} is a folder, not an image", file=sys.stderr)
+        return 1
+    outdir = args.outdir or args.image.with_name(args.image.stem + "_emblem")
+    if args.engine == "flat":
+        try:
+            return _draw_flat(args, outdir)
+        except ValueError as error:
+            p.error(str(error))
     torch_config = None
     try:
         if args.engine == "torch":
@@ -220,10 +325,6 @@ def main(argv: list[str] | None = None) -> int:
     except ValueError as error:
         p.error(str(error))
 
-    if args.image.is_dir():
-        print(f"emblem32: {args.image} is a folder, not an image", file=sys.stderr)
-        return 1
-    outdir = args.outdir or args.image.with_name(args.image.stem + "_emblem")
     start = time.perf_counter()
     try:
         result = build(args.image, options, outdir, log=_say)

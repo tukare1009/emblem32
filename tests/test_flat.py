@@ -1,0 +1,454 @@
+"""The flat composer: from a picture to a few opaque shapes."""
+
+import math
+from dataclasses import replace
+from pathlib import Path
+
+import cv2
+import numpy as np
+import pytest
+from PIL import Image, ImageDraw, ImageFilter
+
+from emblem32 import cli
+from emblem32.flat import Settings, Spot, build, draw_emblem, mirror, search, subject
+from emblem32.flat.budget import thin_out
+from emblem32.flat.compose import PAIR, POOL, Chains, Look, Problem, Stack, improve, settle
+from emblem32.flat.draw import render, svg
+from emblem32.flat.guide import cells, page, steps, text
+from emblem32.flat.outline import coverage, walk
+from emblem32.flat.sheet import SIZE, Arr, drawn_sheet, fill, find_eyes, regions_of
+from emblem32.layers import MAX_LAYERS, Layer
+from emblem32.shapes import SHAPE_IDS
+
+QUICK = Settings(effort="quick")
+
+
+@pytest.fixture(autouse=True)
+def no_model(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Never use a model that happens to be on this computer."""
+    monkeypatch.setenv("EMBLEM32_CACHE", str(tmp_path / "cache"))
+
+
+def face(size: int = 512, wink: bool = False) -> Image.Image:
+    """A flat owl-like face, the same on both sides unless it winks."""
+    image = Image.new("RGB", (size * 2, size * 2), "#20405c")
+    draw = ImageDraw.Draw(image)
+    s = size * 2 / 100
+    draw.ellipse((20 * s, 15 * s, 80 * s, 88 * s), fill="#c8742e")
+    for x in (37, 63):
+        shut = wink and x == 63
+        tall = 1.5 if shut else 9
+        draw.ellipse(((x - 9) * s, (42 - tall) * s, (x + 9) * s, (42 + tall) * s), fill="#f4e8cf")
+        if not shut:
+            draw.ellipse(((x - 4) * s, 38 * s, (x + 4) * s, 46 * s), fill="#1a1420")
+    draw.polygon([(44 * s, 55 * s), (56 * s, 55 * s), (50 * s, 68 * s)], fill="#f0c040")
+    return image.resize((size, size), Image.Resampling.LANCZOS)
+
+
+def photographed(image: Image.Image, seed: int = 1) -> Image.Image:
+    """The same thing as a camera might see it: shaded, grainy and slightly soft."""
+    pixels = np.asarray(image.filter(ImageFilter.GaussianBlur(1.5)), np.float32)
+    y, x = np.mgrid[: pixels.shape[0], : pixels.shape[1]] / pixels.shape[0]
+    light = 1.15 - 0.5 * np.hypot(x - 0.4, y - 0.35)
+    grain = np.random.default_rng(seed).normal(0, 7, pixels.shape)
+    return Image.fromarray(np.clip(pixels * light[..., None] + grain, 0, 255).astype(np.uint8))
+
+
+def unlike(a: Arr, b: Arr) -> float:
+    """The share of pixels where two pictures clearly differ."""
+    return float((np.abs(a.astype(int) - b.astype(int)).max(-1) > 40).mean())
+
+
+# Drawings
+
+
+def test_a_drawing_becomes_a_clean_emblem() -> None:
+    emblem = draw_emblem(face(), QUICK)
+    assert emblem.kind == "drawing"
+    assert 5 <= len(emblem.layers) <= MAX_LAYERS
+    assert len(emblem.colors) <= 6
+    assert all(v.opacity == 1 and not v.outline for v in emblem.layers)
+    assert emblem.layers[0].shape == "square-full"
+    assert unlike(render(emblem.layers), np.asarray(face())) < 0.03
+
+
+def test_the_two_halves_of_a_face_match_exactly() -> None:
+    picture = render(draw_emblem(face(), QUICK).layers, 256)
+    assert unlike(picture, picture[:, ::-1]) < 0.002
+
+
+def test_a_wink_is_kept() -> None:
+    picture = render(draw_emblem(face(wink=True), QUICK).layers, 256)
+    left, right = picture[107, 95], picture[107, 161]
+    assert left.sum() < 200 < right.sum()
+
+
+def test_halves_can_be_left_as_they_are() -> None:
+    assert draw_emblem(face(), replace(QUICK, mirror=False)).sheet.axis is None
+
+
+def test_the_same_seed_gives_the_same_layers() -> None:
+    small = replace(QUICK, layers=12)
+    first, second = (draw_emblem(face(), small).layers for _ in range(2))
+    assert first == second
+    assert len(first) <= 12
+
+
+def test_progress_is_told_from_start_to_end() -> None:
+    told: list[tuple[float, int]] = []
+    draw_emblem(face(), QUICK, lambda done, layers: told.append((done, len(layers))))
+    shares = [done for done, _ in told]
+    assert shares == sorted(shares) and shares[-1] == 1.0
+    assert all(count >= 1 for _, count in told)
+
+
+def test_a_marked_place_weighs_more() -> None:
+    sheet, _ = build.make_sheet(np.asarray(face()), replace(QUICK, spots=(Spot(0.37, 0.42),)))
+    assert sheet.focus is not None
+    size = len(sheet.focus)
+    assert sheet.focus[int(0.42 * size), int(0.37 * size)] > 2 * sheet.focus[0, 0]
+
+
+@pytest.mark.parametrize(
+    "wrong", [{"layers": 2}, {"layers": 40}, {"detail": 2}, {"kind": "x"}, {"effort": "x"}]
+)
+def test_settings_that_make_no_sense_are_refused(wrong: dict[str, object]) -> None:
+    with pytest.raises(ValueError, match="must be"):
+        Settings(**wrong)  # type: ignore[arg-type]
+
+
+def test_ink_lines_and_shading_are_kept_apart() -> None:
+    """A soft gradient is one part, or a few bands; a thin dark line stays a line."""
+    y, x = np.mgrid[:512, :512] / 512
+    disc = np.hypot(x - 0.5, y - 0.5) < 0.38
+    pixels = np.full((512, 512, 3), (240.0, 235, 220))
+    pixels[disc] = np.stack([250 - 170 * y, 130 - 80 * y, 60 + 0 * y], -1)[disc]
+    image = Image.fromarray(pixels.astype(np.uint8))
+    draw = ImageDraw.Draw(image)
+    draw.ellipse((60, 60, 452, 452), outline="#101018", width=6)
+    draw.line((150, 330, 256, 380, 362, 330), fill="#101018", width=7, joint="curve")
+    emblem = draw_emblem(image, replace(QUICK, kind="scene"))
+    assert emblem.kind == "scene"
+    assert 3 <= len(emblem.colors) <= 8
+    assert unlike(emblem.sheet.picture(512), np.asarray(image)) < 0.2
+
+
+# The search: compiled scores against the plain definition
+
+
+@pytest.fixture(scope="module")
+def problem() -> Problem:
+    sheet = drawn_sheet(np.asarray(face()))
+    return Problem(replace(sheet, axis=None), Look(edge=0, turn=0), 96)
+
+
+def some_stack(problem: Problem, seed: int) -> Stack:
+    rng = np.random.default_rng(seed)
+    ground = Chains.start(problem, 1).stack(0)
+    for _ in range(6):
+        ground.shape.append(int(rng.choice(problem.task.pool)))
+        size = rng.uniform(0.05, 0.4, 2)
+        ground.pose.append(np.array([*rng.uniform(0.2, 0.8, 2), *size, rng.uniform(0, 6), 0.0]))
+        ground.color.append(int(rng.integers(len(problem.sheet.palette))))
+        ground.mode.append(0)
+    return ground
+
+
+@pytest.mark.parametrize("seed", range(6))
+def test_the_outline_walk_finds_what_counting_pixels_finds(problem: Problem, seed: int) -> None:
+    task, res = problem.task, problem.res
+    stack = some_stack(problem, seed)
+    n, k = len(stack.shape), len(problem.sheet.palette)
+    colors = np.array(stack.color)
+    cov = np.stack([coverage(s, p, res) for s, p in zip(stack.shape, stack.pose, strict=True)])
+    at = 4  # the new layer goes in here, beneath the later ones
+    below, vis = np.zeros((res, res), np.int64), np.zeros((res, res))
+    prefix, edge, seen = (
+        np.zeros((k, res, res + 1)),
+        np.zeros((k, res, res)),
+        np.zeros((k, res, res)),
+    )
+    search.maps(n, at, colors, cov, below, vis, prefix, edge, seen, task)
+
+    new = some_stack(problem, seed + 50)
+    for shape, pose, color in zip(new.shape[1:], new.pose[1:], new.color[1:], strict=True):
+        shown = np.full((res, res), colors[0])
+        for i in range(1, at):
+            shown[cov[i] > 0] = colors[i]
+        where = coverage(shape, pose, res) > 0
+        for i in range(at, n):
+            where &= cov[i] == 0
+        wrong = np.take_along_axis(task.wrong, shown[None], 0)[0]
+        expected = (wrong - task.wrong[color])[where].sum()
+        got = walk(prefix[color], edge[color], seen[color], shape, pose, task)
+        assert got == pytest.approx(expected, abs=1e-6)
+
+
+def test_every_shape_covers_what_it_is_drawn_as() -> None:
+    for number in POOL:
+        shape = SHAPE_IDS[number]
+        pose = np.array([0.52, 0.47, 0.35, 0.28, 0.6, 1.0])
+        layer = Layer(shape, 0.52, 0.47, 0.35, 0.28, 0.6, True, False, 1.0, (255.0, 255.0, 255.0))
+        drawn = render([layer], 192)[..., 0] > 127
+        covered = coverage(number, pose, 192) > 0
+        assert (drawn & covered).sum() > 0.93 * (drawn | covered).sum(), shape
+
+
+def test_more_searching_never_loses_the_best_so_far() -> None:
+    problem = Problem(drawn_sheet(np.asarray(face())), Look(), 64)
+    chains, costs = Chains.start(problem, 4), []
+    improve(
+        problem,
+        chains,
+        seed=3,
+        rounds=4,
+        moves=40,
+        on_round=lambda _, c: costs.append(c.cost.min()),
+    )
+    assert costs[-1] < costs[0]
+    stack = chains.best()
+    tidy = settle(problem, stack)
+    assert len(tidy.shape) == len(stack.shape)
+    for pose in tidy.pose[1:]:
+        # Half sizes to a twentieth of a cell, so that sizes are tenths of one.
+        assert pose[2] * 200 == pytest.approx(round(pose[2] * 200), abs=1e-6)
+        assert math.degrees(pose[4]) == pytest.approx(round(math.degrees(pose[4])), abs=1e-6)
+
+
+def test_a_mirrored_pair_is_two_layers() -> None:
+    pose = np.array([0.3, 0.5, 0.1, 0.2, 0.4, 0.0])
+    pair = Stack([3], [pose], [1], [PAIR]).expand(0.5)
+    assert len(pair.shape) == 2
+    a, b = (coverage(3, p, 200) for p in pair.pose)
+    assert (a != b[:, ::-1]).mean() < 0.01
+
+
+def test_a_pose_is_given_the_easiest_way() -> None:
+    circle, square = SHAPE_IDS.index("full-circle"), SHAPE_IDS.index("square-full")
+    turned = build.simplest(circle, np.array([0.5, 0.5, 0.2, 0.2, 1.0, 1.0]))
+    assert turned[4] == 0 and turned[5] == 0
+    upright = build.simplest(square, np.array([0.5, 0.5, 0.1, 0.3, math.radians(90), 0.0]))
+    assert upright[2:5] == pytest.approx([0.3, 0.1, 0])
+
+
+def test_layers_nobody_can_see_are_dropped() -> None:
+    def disc(size: float, color: tuple[float, float, float]) -> Layer:
+        return Layer("full-circle", 0.5, 0.5, size, size, 0, False, False, 1.0, color)
+
+    layers = [disc(0.9, (0, 0, 0)), disc(0.2, (200, 0, 0)), disc(0.3, (0, 200, 0))]
+    assert build.without_idle(layers) == [layers[0], layers[2]]
+
+
+# Photographs
+
+
+def test_a_photograph_is_cut_out_and_flattened() -> None:
+    picture = photographed(face(wink=True))
+    emblem = draw_emblem(picture, replace(QUICK, mirror=False))
+    assert emblem.kind == "photo"
+    assert len(emblem.colors) <= 6
+    drawn = render(emblem.layers, 512)
+    subject_there = np.asarray(face())[..., 0] > 150
+    # The subject keeps its outline against the ground.
+    ground = np.abs(drawn.astype(int) - drawn[4, 4]).max(-1) < 10
+    assert (~ground & subject_there).sum() > 0.85 * subject_there.sum()
+    assert ground[:60].mean() > 0.95
+
+
+def test_a_photographed_face_comes_out_even() -> None:
+    emblem = draw_emblem(photographed(face()), replace(QUICK, mirror=True))
+    assert emblem.sheet.axis is not None
+    # Every layer sits on the middle line or has a partner across it.
+    places = [(v.shape, v.color, round(v.cx, 4), round(v.cy, 4), v.sx, v.sy) for v in emblem.layers]
+    for shape, color, x, *rest in places:
+        assert (shape, color, round(1 - x, 4), *rest) in places
+    # The game's own circle is not quite even, so the picture cannot be held to the pixel.
+    picture = render(emblem.layers, 256)
+    assert unlike(picture, picture[:, ::-1]) < 0.005
+
+
+def test_a_turned_face_is_brought_to_the_front() -> None:
+    light = np.asarray(photographed(face()).convert("L"), np.float32) / 255
+    inside = np.asarray(face())[..., 0] > 100
+    turn = cv2.getRotationMatrix2D((256, 256), 8, 1)
+    tilted = cv2.warpAffine(light, turn, (512, 512))
+    mask = cv2.warpAffine(inside.astype(np.uint8), turn, (512, 512)) > 0
+    moves = mirror.face_front(tilted, mask)
+    assert moves is not None
+    front = cv2.remap(tilted, moves, None, cv2.INTER_LINEAR)  # type: ignore[call-overload]
+    before, after = (np.abs(v - v[:, ::-1])[100:400, 120:392].mean() for v in (tilted, front))
+    assert after < before / 2
+
+
+def test_something_lopsided_is_not_made_even() -> None:
+    image = Image.new("L", (512, 512), 0)
+    ImageDraw.Draw(image).polygon([(90, 400), (420, 400), (420, 90), (330, 330)], fill=200)
+    light = np.asarray(image, np.float32) / 255
+    assert mirror.face_front(light, light > 0.5) is None
+
+
+def test_what_was_marked_by_hand_is_never_given_up() -> None:
+    labels = np.zeros((SIZE, SIZE), np.uint8)
+    labels[60:320, 60:320] = 1
+    labels[180:190, 120:130] = labels[180:190, 250:260] = 2  # two pale specks
+    colors = np.array([[0.2, 0, 0], [0.7, 0, 0], [0.74, 0, 0]])
+    marked = np.zeros(labels.shape, bool)
+    marked[170:200, 110:140] = True
+    out, _ = thin_out(
+        labels, colors, 1, focus=np.ones(labels.shape), ground=labels == 0, keep=marked
+    )
+    assert out[185, 125] == 2
+    assert out[185, 255] == 1
+
+
+def test_eyes_are_found_as_a_pair() -> None:
+    light = np.asarray(face().convert("L"), np.float32) / 255
+    focus = find_eyes(light, np.asarray(face())[..., 0] > 100)
+    y, x = np.unravel_index(int(focus[:, :256].argmax()), (512, 256))
+    assert abs(x - 0.37 * 512) < 40 and abs(y - 0.42 * 512) < 45
+    assert focus == pytest.approx(focus[:, ::-1])
+
+
+def test_a_box_says_where_the_subject_is() -> None:
+    image = Image.new("RGB", (512, 512), "#305030")
+    draw = ImageDraw.Draw(image)
+    draw.ellipse((40, 180, 200, 340), fill="#d8c090")
+    draw.ellipse((300, 160, 480, 340), fill="#d8c090")
+    pixels = np.asarray(photographed(image))
+    mask = subject.find_subject(pixels, (0.02, 0.3, 0.45, 0.72))
+    assert mask is not None
+    assert mask[260, 120] and not mask[250, 390]
+
+
+class FakeNetwork:
+    """Stands in for the subject finder: sure of a disc in the middle."""
+
+    def setInput(self, blob: Arr) -> None:  # noqa: N802
+        self.size = blob.shape[-1]
+
+    def getUnconnectedOutLayersNames(self) -> list[str]:  # noqa: N802
+        return ["out"]
+
+    def forward(self, name: str) -> Arr:
+        y, x = np.mgrid[: self.size, : self.size] / self.size
+        sure: Arr = np.clip(2 - 6 * np.hypot(x - 0.5, y - 0.5), 0, 1)
+        return sure[None, None]
+
+
+def test_the_subject_finder_is_used_when_it_is_there(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(subject, "_network", lambda path: FakeNetwork())
+    path = subject.cache_dir() / "u2netp.onnx"
+    path.parent.mkdir(parents=True)
+    path.touch()
+    mask = subject.find_subject(np.asarray(photographed(face())))
+    assert mask is not None
+    assert mask[256, 256] and not mask[20, 20]
+
+
+def test_a_download_is_checked_before_it_is_kept(tmp_path: Path) -> None:
+    import hashlib
+
+    source = tmp_path / "model.onnx"
+    source.write_bytes(b"weights")
+    with pytest.raises(ValueError, match="not the file"):
+        subject.fetch_model(source.as_uri())
+    assert subject.model_path() is None
+    kept = subject.fetch_model(source.as_uri(), hashlib.sha256(b"weights").hexdigest())
+    assert subject.model_path() == kept
+    assert kept.read_bytes() == b"weights"
+
+
+# Small tools
+
+
+def test_fill_takes_the_nearest_value() -> None:
+    values = np.array([[1, 0, 0, 0, 2]])
+    assert fill(np.repeat(values, 3, 0), np.repeat(values, 3, 0) > 0)[1].tolist()[::4] == [1, 2]
+
+
+def test_regions_are_numbered_apart() -> None:
+    labels = np.array([[0, 1, 0], [0, 1, 0]])
+    assert len(np.unique(regions_of(labels))) == 3
+
+
+# The guide
+
+
+@pytest.fixture
+def layers() -> list[Layer]:
+    red, blue = (200.0, 30.0, 40.0), (20.0, 60.0, 200.0)
+
+    def one(shape: str, x: float, y: float, w: float, h: float, turn: float, c: object) -> Layer:
+        return Layer(shape, x, y, w, h, math.radians(turn), False, False, 1.0, c)  # type: ignore[arg-type]
+
+    return [
+        one("square-full", 0.5, 0.5, 0.52, 0.52, 0, blue),
+        one("full-circle", 0.3, 0.25, 0.1, 0.1, 0, red),
+        one("full-circle", 0.7, 0.25, 0.1, 0.1, 0, red),
+        one("full-circle", 0.5, 0.75, 0.2, 0.05, 350, blue),
+    ]
+
+
+def test_steps_say_what_to_set(layers: list[Layer]) -> None:
+    ground, left, right, last = steps(layers)
+    assert ground.width > 10
+    assert (left.x, left.y, right.x) == (-2.0, 2.5, 2.0)
+    assert (left.color, right.color, last.color) == ("B", "B", "A")
+    assert left.copy == 0
+    assert (right.copy, right.copy_color) == (2, True)
+    assert (last.copy, last.copy_color) == (3, False)
+    assert last.turn == -10
+    assert last.free and not left.free
+    assert left.right - left.left == pytest.approx(left.width, abs=0.05)
+
+
+def test_two_matching_sides_read_the_same() -> None:
+    assert cells(-1.25) == cells(1.25) == "1.3"
+    assert cells(-0.04) == "0.0"
+
+
+def test_the_written_guide_is_complete(layers: list[Layer]) -> None:
+    written = text(layers)
+    assert written.count("\nLAYER ") == 4
+    assert "fill the whole square" in written
+    assert "copy layer 3 and recolor it" in written
+    assert "10° counterclockwise" in written
+
+
+def test_the_guide_page_stands_alone_and_escapes_the_name(layers: list[Layer]) -> None:
+    written = page(layers, "<b>me</b>")
+    assert "<b>me" not in written and "&lt;b&gt;me" in written
+    assert written.count("<section>") == 4
+    assert "src=" not in written and "http" not in written
+
+
+def test_the_drawing_file_holds_every_layer(layers: list[Layer]) -> None:
+    assert svg(layers).count("<path") == 4
+
+
+# The command line
+
+
+def test_the_command_line_writes_everything(tmp_path: Path) -> None:
+    face().save(tmp_path / "owl.png")
+    assert cli.main([str(tmp_path / "owl.png"), "--effort", "quick", "--layers", "16"]) == 0
+    out = tmp_path / "owl_emblem"
+    assert {p.name for p in out.iterdir()} == {
+        "emblem.png",
+        "emblem.svg",
+        "guide.html",
+        "guide.txt",
+        "layers.json",
+        "sheet.png",
+    }
+
+
+def test_the_command_line_explains_mistakes(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert cli.main([str(tmp_path / "none.png")]) == 1
+    face().save(tmp_path / "owl.png")
+    for wrong in (["--layers", "2"], ["--subject", "1,2"], ["--subject", "60,10,20,90"]):
+        with pytest.raises(SystemExit):
+            cli.main([str(tmp_path / "owl.png"), *wrong])
+    assert "not a box" in capsys.readouterr().err

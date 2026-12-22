@@ -20,7 +20,18 @@ from emblem32.regions import color_regions, residual_regions
 from emblem32.shapes import SHAPE_IDS
 
 EXAMPLES = Path(__file__).parent.parent / "examples"
-QUICK = ["--res", "32", "--layers", "5", "--candidates", "40", "--refine-passes", "0"]
+QUICK = [
+    "--engine",
+    "cpu",
+    "--res",
+    "32",
+    "--layers",
+    "5",
+    "--candidates",
+    "40",
+    "--refine-passes",
+    "0",
+]
 
 
 @pytest.fixture
@@ -71,6 +82,7 @@ def test_a_torch_attempt_can_be_rebuilt(picture: Path, tmp_path: Path) -> None:
     assert second == (tmp_path / "b" / "emblem.png").read_bytes()
 
 
+@pytest.mark.parametrize("engine", ["flat", "cpu"])
 @pytest.mark.parametrize(
     "flags",
     [
@@ -91,10 +103,10 @@ def test_a_torch_attempt_can_be_rebuilt(picture: Path, tmp_path: Path) -> None:
     ],
 )
 def test_bad_arguments_are_refused(
-    picture: Path, flags: list[str], capsys: pytest.CaptureFixture[str]
+    picture: Path, engine: str, flags: list[str], capsys: pytest.CaptureFixture[str]
 ) -> None:
     with pytest.raises(SystemExit) as error:
-        cli.main([str(picture), *flags])
+        cli.main([str(picture), "--engine", engine, *flags])
     assert error.value.code == 2
     assert "emblem32: error:" in capsys.readouterr().err
 
@@ -119,6 +131,15 @@ def test_an_enormous_image_is_reported(
     assert "too many pixels" in capsys.readouterr().err
 
 
+def test_an_option_the_engine_would_ignore_is_refused(
+    picture: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    for flags in (["--res", "64"], ["--engine", "cpu", "--detail", "0.2"]):
+        with pytest.raises(SystemExit):
+            cli.main([str(picture), *flags])
+        assert "only works with" in capsys.readouterr().err
+
+
 def test_running_out_of_memory_is_reported(
     picture: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -126,7 +147,7 @@ def test_running_out_of_memory_is_reported(
         raise MemoryError
 
     monkeypatch.setattr(cpu_search, "search", fail)
-    assert cli.main([str(picture)]) == 1
+    assert cli.main([str(picture), "--engine", "cpu"]) == 1
     assert "not enough memory" in capsys.readouterr().err
 
 
@@ -172,7 +193,7 @@ def test_edge_weight_and_focus_reach_the_search(picture: Path, searched: list[Se
         ["--edge-weight", "2"],
         ["--edge-weight", "0", "--focus", "25,75,5,8"],
     ):
-        assert cli.main([str(picture), "--res", "48", *flags]) == 0
+        assert cli.main([str(picture), "--engine", "cpu", "--res", "48", *flags]) == 0
     flat, edges, spot = (weight[..., 0] for _, weight in searched)
     assert (flat == 1.0).all()
     assert edges.max() == pytest.approx(3.0)
@@ -227,14 +248,14 @@ def test_a_rerun_clears_old_attempts_but_nothing_else(
     picture: Path, tmp_path: Path, searched: list[Seen]
 ) -> None:
     out = tmp_path / "out"
-    assert cli.main([str(picture), "-o", str(out), "--best-of", "3"]) == 0
-    assert cli.main([str(picture), "-o", str(out), "--best-of", "2"]) == 0
+    assert cli.main([str(picture), "-o", str(out), "--engine", "cpu", "--best-of", "3"]) == 0
+    assert cli.main([str(picture), "-o", str(out), "--engine", "cpu", "--best-of", "2"]) == 0
     assert len(list((out / "attempts").iterdir())) == 2
     (out / "attempts" / "attempt_mine.png").touch()
-    assert cli.main([str(picture), "-o", str(out)]) == 0
+    assert cli.main([str(picture), "-o", str(out), "--engine", "cpu"]) == 0
     assert [p.name for p in (out / "attempts").iterdir()] == ["attempt_mine.png"]
     (out / "attempts" / "attempt_mine.png").unlink()
-    assert cli.main([str(picture), "-o", str(out)]) == 0
+    assert cli.main([str(picture), "-o", str(out), "--engine", "cpu"]) == 0
     assert not (out / "attempts").exists()
 
 

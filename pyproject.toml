@@ -22,6 +22,7 @@ dependencies = [
     "pillow>=11.0",
     # 5.x moved the face detector out of the main package.
     "opencv-python-headless>=4.10,<5",
+    "numba>=0.61",
 ]
 
 [project.optional-dependencies]
@@ -84,6 +85,18 @@ files = ["src", "examples", "tests"]
 module = ["transformers.*"]
 ignore_missing_imports = true
 
+# Compiled by Numba, which infers the types of local variables itself.
+[[tool.mypy.overrides]]
+module = ["emblem32.flat.search", "emblem32.flat.outline"]
+disallow_untyped_defs = false
+disallow_incomplete_defs = false
+check_untyped_defs = false
+disable_error_code = ["index", "assignment"]
+
 [tool.coverage.run]
 branch = true
 source = ["src/emblem32"]
+
+[tool.coverage.report]
+# Compiled functions run outside Python, where coverage cannot follow; tests check their results.
+exclude_also = ["@njit"]
