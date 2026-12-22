@@ -1,7 +1,8 @@
 # Benchmark
 
 35 pictures, 512 px square: 14 drawn for this project, 12 photographs of museum objects, 5 of
-animals and 2 of buildings, a painting and an engraving. All may be published. There are no photographs of people and no characters or logos.
+animals and 2 of buildings, a painting and an engraving. All may be published. There are no
+photographs of people and no characters or logos.
 
 Nine are held out: they were not looked at while the method was being changed, and were
 judged once at the end.
@@ -30,7 +31,39 @@ them are pairs of the same emblem, which must tie, and emblems with slivers adde
 lose. A picture is one vote, and a two-sided sign test says whether the difference could be
 chance.
 
-@RESULTS@
+## Results
+
+The flat engine against the CPU engine of v0.1.0, both with default settings and seed 0.
+Top: the picture. Middle: v0.1.0. Bottom: the flat engine.
+
+![Every benchmark picture with both emblems](before-after.webp)
+
+| | Pictures | Looks more drawn | Preferred for use | Controls |
+|---|---|---|---|---|
+| Used while building it | 26 | 26 to 0 (p < 0.001) | 25 to 1 (p < 0.001) | 7 of 7 right |
+| Held out | 9 | 8 to 1 (p = 0.04) | 7 to 1, 1 tie (p = 0.07) | 7 of 7 right |
+
+What to keep in mind:
+
+- The judges were two runs of a language model, one per row, each new to the work. No person
+  has judged these yet.
+- They could not see which was which, but the two styles are easy to tell apart, and they
+  recognized a picture when it came again the other way round. So the verdicts say which style
+  is preferred as much as which emblem.
+- After the first row was judged, the one picture it lost, the pear, led to a change that
+  keeps a stem and a leaf. The sheet above shows the pear after it. The other pictures in that
+  row were not judged again.
+- The judges disliked both emblems of the tiger with its cub, the painted tiger, the elephant,
+  the lion, the turtle and the rooster.
+
+| | Flat, full | Flat, quick | v0.1.0, CPU engine |
+|---|---|---|---|
+| Processor time a picture | about 150 s on 8 threads | about 10 s | 285 s on 1 thread |
+| Wall time | 23 to 26 s | about 5 s | about the same as its processor time |
+| Peak memory | 300 to 480 MB | 180 to 410 MB | 155 MB |
+
+Ryzen 7 7700X with other work running, three pictures for the flat engine and all 35 for the
+older one (median). With half the cores busy a full build took about 43 s.
 
 ## The pictures
 
