@@ -1,4 +1,4 @@
-"""The torch engine on the CPU, checked against the exact rasterizer."""
+"""The torch engine on the CPU, checked against the reference rasterizer."""
 
 import math
 from dataclasses import astuple, replace
@@ -57,14 +57,14 @@ def some_layers() -> list[Layer]:
     return layers
 
 
-def test_batched_masks_match_the_exact_rasterizer(textures: Tensor) -> None:
+def test_batched_masks_match_the_reference_rasterizer(textures: Tensor) -> None:
     layers = some_layers()
     masks = raster.crisp_alpha(raster.to_params(layers, CPU), textures, 128).numpy()
     for layer, mask in zip(layers, masks, strict=True):
-        exact = render_mask(
+        reference = render_mask(
             layer.shape, layer.cx, layer.cy, layer.sx, layer.sy, layer.theta, 128, layer.flip
         )
-        assert np.abs(mask.reshape(128, 128) - 0.75 * exact).mean() < 0.01, layer.shape
+        assert np.abs(mask.reshape(128, 128) - 0.75 * reference).mean() < 0.01, layer.shape
 
 
 def test_soft_masks_match_too_and_have_finite_gradients(textures: Tensor) -> None:

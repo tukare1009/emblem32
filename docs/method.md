@@ -45,8 +45,11 @@ large shapes. Most candidates are placed where error remains.
 hill-climbs the best eight, climbs three of those again at full resolution and keeps
 the winner.
 
-**The torch engine** (`torch_search.py`) scores 150,000 random candidates per layer
-in batches, keeps the best 768 and mutates them for up to 64 rounds. It adds:
+**The torch engine** (`torch_search.py`) scores up to 150,000 random candidates per
+layer in batches, keeps up to 768 of the best and mutates them for up to 64 rounds.
+Feature layers get that full budget. Structure layers get a third of the candidates and
+shading layers half, both with fewer rounds, unless `--thorough` is given. The engine
+adds:
 
 - *Fitted candidates.* Connected regions of remaining error are measured by their
   second moments, and shapes are tried at that position, size and angle.
@@ -59,7 +62,7 @@ in batches, keeps the best 768 and mutates them for up to 64 rounds. It adds:
   larger beneath them.
 - *A few gradient steps* on each winner before it is placed.
 
-Every winner is scored again with the exact rasterizer before it is accepted.
+Every winner is scored again with the reference rasterizer before it is accepted.
 
 ## 5. Differentiable rasterizer (`raster.py`)
 
@@ -81,7 +84,7 @@ feels a pull toward it.
    one least squares problem.
 3. Large layers that contribute almost nothing are dropped, their slots are filled by
    a new search, and the polish runs again.
-4. A last hill-climb with the exact rasterizer may also change shapes.
+4. A last hill-climb with the reference rasterizer may also change shapes.
 
 The CPU engine goes straight to step 4, with four sweeps, and then solves the colors.
 
@@ -89,8 +92,10 @@ The CPU engine goes straight to step 4, with four sweeps, and then solves the co
 
 Results vary between seeds, so `--best-of N` builds several. With models, DINOv2 and
 CLIP each rank the attempts by distance to the original image, and the best total
-rank wins. A weighted sum would let the model with the wider spread decide. Without
-models, the choice uses pixel and edge error. Every attempt's render is kept, because
+rank wins, so that the model with the wider spread does not decide alone. Ties go to
+the lowest weighted sum, DINOv2 plus three times CLIP. With two attempts that means the
+weighted sum decides whenever the two models disagree. Without models, the choice uses
+pixel and edge error. Every attempt's render is kept, because
 the scores are not always right about which one looks best.
 
 ## Prior work

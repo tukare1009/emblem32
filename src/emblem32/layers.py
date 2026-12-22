@@ -44,7 +44,11 @@ class Layer:
     def mutated(
         self, rng: random.Random, shapes: list[str], amount: float = 1.0, outlines: bool = False
     ) -> "Layer":
-        """A copy with one property changed at random; `amount` scales the step."""
+        """A randomly changed copy.
+
+        It gets a new shape, flip, outline or opacity, or a nudge to its position, size,
+        angle or all three. `amount` scales the nudges. Small results are made opaque.
+        """
         m = Layer(
             self.shape,
             self.cx,

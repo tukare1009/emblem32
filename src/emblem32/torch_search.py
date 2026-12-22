@@ -2,7 +2,7 @@
 
 For each layer, a large random population is scored in one pass, the best survive
 and are mutated for some rounds, and the winner is nudged by a few gradient steps.
-Every layer is scored again with the exact rasterizer before it is kept, so the
+Every layer is scored again with the reference rasterizer before it is kept, so the
 template describes what the editor would draw. The finished stack is then polished
 as a whole. Outline-only shapes are left to the final CPU refinement.
 """
@@ -74,7 +74,7 @@ MAX_UNDERLAYS = 6
 class TorchConfig:
     """Budgets and switches for the torch engine."""
 
-    pool: int = 150_000  # random candidates per layer
+    pool: int = 150_000  # random candidates per feature layer; easier phases use fewer
     survivors: int = 768
     spawn: int = 6  # mutations per survivor per round
     rounds: int = 64
@@ -256,7 +256,7 @@ class _Build:
         if self.progress:
             self.progress(len(self.layers), self.config.layers, self.canvas)
 
-    def _exact(self, layer: Layer, target: Array) -> tuple[float, Array | None]:
+    def _reference_score(self, layer: Layer, target: Array) -> tuple[float, Array | None]:
         return score(self.canvas, target, layer, self.res, self.weight)
 
     def _place(self, layer: Layer, color: Array) -> None:
@@ -298,8 +298,8 @@ class _Build:
         return to_layer(pool[pool_errors.argmin()].cpu().numpy())
 
     def _micro_polish(self, layer: Layer, target: Array, steps: int = 25) -> Layer:
-        """A few gradient steps on one layer, kept only if the exact score improves."""
-        before, color = self._exact(layer, target)
+        """A few gradient steps on one layer, kept only if the reference score improves."""
+        before, color = self._reference_score(layer, target)
         if not self.budget.micro_polish or color is None:
             return layer
         device, res = self.device, self.res
@@ -336,12 +336,12 @@ class _Build:
                 sy=float(log_size[0, 1].exp()),
                 theta=float(theta[0]) % (2 * math.pi),
             )
-        after, _ = self._exact(moved, target)
+        after, _ = self._reference_score(moved, target)
         return moved if after < before else layer
 
     def _commit(self, layer: Layer, target: Array) -> bool:
-        """Add the layer if it lowers the exact error."""
-        error, color = self._exact(layer, target)
+        """Add the layer if it lowers the reference error."""
+        error, color = self._reference_score(layer, target)
         if color is None or error >= full_error(self.canvas, target, self.weight) - 1e-3:
             return False
         self._place(layer, color)
@@ -359,14 +359,14 @@ class _Build:
             or self.underlays >= MAX_UNDERLAYS
         ):
             return self._commit(layer, target)
-        single, _ = self._exact(layer, target)
+        single, _ = self._reference_score(layer, target)
         under = replace(
             layer,
             sx=min(layer.sx * UNDERLAY_SCALE, MAX_SIZE),
             sy=min(layer.sy * UNDERLAY_SCALE, MAX_SIZE),
             opacity=1.0,
         )
-        _, under_color = self._exact(under, target)
+        _, under_color = self._reference_score(under, target)
         if under_color is None:
             return self._commit(layer, target)
         beneath = composite(self.canvas, layer_alpha(under, self.res), under_color)
@@ -514,7 +514,7 @@ class _Build:
         self.layers = solve_colors(reorder(layers, *context), self.target, self.res, self.weight)
 
     def finish(self) -> None:
-        """One exact refinement sweep, which may also swap shapes."""
+        """One refinement sweep with the reference rasterizer, which may also swap shapes."""
         config = replace(self.config, refine_passes=min(self.config.refine_passes, 1))
         rng = random.Random(self.config.seed)
         layers = refine_stack(self.layers, self.target, config, rng, self.weight)

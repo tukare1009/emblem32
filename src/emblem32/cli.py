@@ -118,7 +118,7 @@ def parser() -> argparse.ArgumentParser:
         type=_at_least(0),
         default=config.refine_passes,
         metavar="N",
-        help="sweeps over the finished stack; torch uses 1",
+        help="sweeps over the finished stack; the torch engine does at most 1",
     )
     cpu.add_argument(
         "--refine-steps",
@@ -142,16 +142,22 @@ def parser() -> argparse.ArgumentParser:
         type=_at_least(4),
         default=150_000,
         metavar="N",
-        help="random candidates per layer",
+        help="up to this many random candidates per layer; only feature layers use them all",
     )
     torch.add_argument(
         "--survivors", type=_at_least(1), default=768, metavar="N", help="candidates kept to mutate"
     )
     torch.add_argument(
-        "--rounds", type=_at_least(0), default=64, metavar="N", help="mutation rounds per layer"
+        "--rounds",
+        type=_at_least(0),
+        default=64,
+        metavar="N",
+        help="most mutation rounds per layer",
     )
     torch.add_argument(
-        "--thorough", action="store_true", help="full budget for every layer, no early stop"
+        "--thorough",
+        action="store_true",
+        help="full budget for every layer the search fills, no early stop",
     )
     torch.add_argument(
         "--no-models",

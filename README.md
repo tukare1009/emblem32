@@ -24,7 +24,7 @@ uv run emblem32 examples/images/fox.png -o runs/fox
 ```
 
 This takes about five minutes on a desktop CPU (Ryzen 7 7700X). For a rough result in
-under a minute and a half, add `--res 96 --candidates 500 --refine-passes 1`.
+about a minute and a half, add `--res 96 --candidates 500 --refine-passes 1`.
 
 | File | What it is |
 |---|---|
@@ -50,7 +50,7 @@ under a minute and a half, add `--res 96 --candidates 500 --refine-passes 1`.
 ![The fox after 2, 5, 9, 14, 20 and 32 layers](docs/images/build-order.png)
 
 There are two engines. The **CPU engine** needs only NumPy, Pillow and OpenCV. The
-**torch engine** scores 150,000 candidates per layer in batches, then moves all layers
+**torch engine** scores up to 150,000 candidates per layer in batches, then moves all layers
 together by gradient descent through a differentiable signed-distance rasterizer. It
 can also use pretrained models: DINOv2 and CLIP to judge likeness, and Segment
 Anything to find regions.

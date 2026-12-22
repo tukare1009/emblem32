@@ -74,7 +74,7 @@ def crisp_alpha(params: Tensor, textures: Tensor, res: int) -> Tensor:
     distance = CLAMP - sampled.reshape(params.shape[0], -1)
     # Texture units per output pixel, averaged over the two axes.
     pixel = ((0.5 / params[:, SX].abs() + 0.5 / params[:, SY].abs()) / res)[:, None]
-    return (0.5 - distance / (pixel * 1.0)).clamp(0.0, 1.0) * params[:, OPACITY : OPACITY + 1]
+    return (0.5 - distance / pixel).clamp(0.0, 1.0) * params[:, OPACITY : OPACITY + 1]
 
 
 def soft_alpha(

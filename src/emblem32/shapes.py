@@ -1,4 +1,4 @@
-"""The editor's shapes, and the exact rasterizer for them.
+"""The editor's shapes, and the reference rasterizer for them.
 
 Each shape is a set of polygons (SVG paths using only M, L and Z). Coordinates
 are normalized so that a shape spans [-1, 1] on each axis. A subpath wound the
