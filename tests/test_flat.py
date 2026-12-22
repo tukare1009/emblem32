@@ -1,6 +1,9 @@
 """The flat composer: from a picture to a few opaque shapes."""
 
 import math
+import ssl
+import subprocess
+import urllib.error
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
@@ -512,6 +515,30 @@ def test_a_download_is_checked_before_it_is_kept(tmp_path: Path) -> None:
     assert subject.fetch_model(source.as_uri(), right) == kept  # once is enough
     kept.write_bytes(b"damaged!")
     assert subject.model_path(right) is None
+
+
+def test_a_certificate_python_does_not_know_is_checked_by_curl(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def refuse(url: str, timeout: float) -> None:
+        raise urllib.error.URLError(reason)
+
+    asked: list[list[str]] = []
+
+    def curl(command: list[str], **_: object) -> subprocess.CompletedProcess[bytes]:
+        asked.append(command)
+        return subprocess.CompletedProcess(command, 0, b"weights")
+
+    monkeypatch.setattr("urllib.request.urlopen", refuse)
+    monkeypatch.setattr("shutil.which", lambda _: "curl")
+    monkeypatch.setattr("subprocess.run", curl)
+    reason: Exception = ssl.SSLCertVerificationError("unknown issuer")
+    assert subject.download("https://example.com/model") == b"weights"
+    assert not {"-k", "--insecure"} & set(asked[0])
+    reason = TimeoutError("too slow")
+    with pytest.raises(urllib.error.URLError):
+        subject.download("https://example.com/model")
+    assert len(asked) == 1
 
 
 # Small tools

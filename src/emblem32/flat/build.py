@@ -5,19 +5,24 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from functools import cache
+from pathlib import Path
 
 import cv2
 import numpy as np
 from PIL import Image
 
+from ..kinds import KINDS, PALETTES, STYLES
 from ..layers import Layer
 from ..shapes import SHAPE_IDS
 from .budget import MARKED, fit_budget
 from .compose import Chains, Look, Problem, Stack, improve, settle
 from .draw import render
+from .face import PARTS, Face, can_run, face_models, find_face, has_mustache, is_human, name_parts
 from .mirror import center, even_out
 from .outline import coverage
 from .photo import photo_sheet
+from .portrait import portrait_sheet
+from .poster import best_poster, value
 from .sheet import SIZE, Arr, Sheet, drawn_sheet
 from .subject import Box, find_subject
 
@@ -27,6 +32,13 @@ _EFFORT = {  # chains, coarse rounds, coarse moves, fine moves, fine working siz
     FULL: (16, 10, 160, 60, 256),
     "warm": (2, 1, 2, 2, 64),  # see warm_up
 }
+
+
+_ART = {  # for each stage: working size, rounds, moves, heat, price of a layer, rounds judged
+    QUICK: ((128, 6, 60, 1.0, 9.0, 2),),
+    FULL: ((128, 8, 200, 1.0, 9.0, 2), (256, 8, 250, 0.25, 5.0, 6)),
+}
+_SAY = 0.02  # of the judge, against a share of the error
 
 
 @dataclass(frozen=True)
@@ -42,9 +54,12 @@ class Spot:
 @dataclass(frozen=True)
 class Settings:
     layers: int = 32  # most layers
-    colors: int = 0  # most colors, or 0 to choose: 8 for drawn art, 5 for photographs
+    colors: int = 0  # most colors, or 0 to choose
     detail: float = 0.5  # 0 is boldest, 1 keeps the most
-    kind: str = "auto"  # "drawing", "photo" or "scene" (a photograph or painting used whole)
+    kind: str = "auto"  # or one of KINDS
+    style: str = "clean"  # or "art", for faces: light and shadow in the colors of a poster
+    palette: str = "ember"  # which poster, one of PALETTES
+    mustache: bool | None = None  # draw one, in the art style; None decides by looking
     mirror: bool | None = None  # make both halves match; None decides by looking
     box: Box | None = None  # where the subject is, if it has to be told
     spots: tuple[Spot, ...] = field(default=())
@@ -58,10 +73,16 @@ class Settings:
             raise ValueError("colors must be 0, or between 2 and 12")
         if not 0 <= self.detail <= 1:
             raise ValueError("detail must be between 0 and 1")
-        if self.kind not in ("auto", "drawing", "photo", "scene"):
-            raise ValueError("kind must be auto, drawing, photo or scene")
+        if self.kind not in ("auto", *KINDS):
+            raise ValueError(f"kind must be auto, {', '.join(KINDS[:-1])} or {KINDS[-1]}")
+        if self.style not in STYLES:
+            raise ValueError(f"style must be {' or '.join(STYLES)}")
+        if self.palette not in PALETTES:
+            raise ValueError(f"palette must be one of {', '.join(PALETTES)}")
+        if self.style == "art" and (self.box is not None or self.kind not in ("auto", "face")):
+            raise ValueError("the art style is for faces only")
         if self.box is not None:
-            if self.kind in ("drawing", "scene"):
+            if self.kind not in ("auto", "photo"):
                 raise ValueError(f"a subject box means nothing for a {self.kind}")
             left, top, right, bottom = self.box
             if not (0 <= left < right <= 1 and 0 <= top < bottom <= 1):
@@ -111,9 +132,42 @@ def _focus(spots: tuple[Spot, ...]) -> Arr | None:
     return out
 
 
+def _person(image: Arr, settings: Settings) -> tuple[Face, Arr, Path] | None:
+    """A human face, the parts around it and the networks, or nothing if none is to be seen."""
+    insist = settings.kind == "face" or settings.style == "art"
+    models = face_models()
+    if models is None:
+        if insist:
+            if not can_run():
+                raise ValueError("the face finder cannot run on this kind of computer")
+            raise ValueError("drawing a face needs the face finder; fetch it first")
+        return None
+    face = find_face(image, models)
+    if face is not None:
+        parts = name_parts(image, models / PARTS)
+        if insist or is_human(face, parts):
+            return face, parts, models
+    if insist:
+        raise ValueError("no face was found in this picture")
+    return None
+
+
+def _focused(sheet: Sheet, settings: Settings) -> Sheet:
+    """The sheet with the places marked by hand added to its own."""
+    focus = _focus(settings.spots)
+    if focus is None or sheet.focus is None:
+        return sheet
+    return replace(sheet, focus=np.maximum(focus, sheet.focus))
+
+
 def make_sheet(image: Arr, settings: Settings) -> tuple[Sheet, str]:
     """The flat drawing an emblem is built from, and what kind of picture it was taken for."""
     kind, subject = settings.kind, None
+    if kind == "face" or (kind == "auto" and settings.box is None and not looks_drawn(image)):
+        person = _person(image, settings)
+        if person is not None:
+            sheet = portrait_sheet(image, *person[:2], settings.layers, settings.colors)
+            return _focused(sheet, settings), "face"
     if kind == "auto":
         kind = "drawing" if settings.box is None and looks_drawn(image) else "photo"
     if kind == "photo":
@@ -127,11 +181,10 @@ def make_sheet(image: Arr, settings: Settings) -> tuple[Sheet, str]:
     room = settings.layers / 32
     if subject is not None:
         budget = room * (14 + 20 * settings.detail)
-        tones = settings.colors - 1 if settings.colors else 4
         sheet = photo_sheet(
             image,
             subject,
-            tones=tones,
+            tones=settings.colors - 1 if settings.colors else 4,
             most=settings.colors - 1 if settings.colors else None,
             budget=budget,
             focus=focus,
@@ -185,27 +238,32 @@ def simplest(shape: int, pose: Arr) -> Arr:
     return np.array([x, y, w, h, math.radians(turn % 360), flip])
 
 
-def to_layers(stack: Stack, sheet: Sheet) -> list[Layer]:
-    out = []
+def _layer(shape: int, pose: Arr, color: int, sheet: Sheet) -> Layer:
+    x, y, w, h, angle, flip = (float(v) for v in simplest(shape, pose))
+    r, g, b = (float(c) for c in sheet.palette[color])
+    return Layer(
+        shape=SHAPE_IDS[shape],
+        cx=x,
+        cy=y,
+        sx=w,
+        sy=h,
+        theta=angle % (2 * math.pi),
+        flip=flip > 0.5,
+        outline=False,
+        opacity=1.0,
+        color=(r, g, b),
+    )
+
+
+def _drawn(stack: Stack, sheet: Sheet) -> list[Layer]:
+    """The stack, and on top of it the layers the sheet had already decided."""
     flat = stack.expand(sheet.axis)
-    for shape, pose, color in zip(flat.shape, flat.pose, flat.color, strict=True):
-        x, y, w, h, angle, flip = (float(v) for v in simplest(shape, pose))
-        r, g, b = (float(c) for c in sheet.palette[color])
-        out.append(
-            Layer(
-                shape=SHAPE_IDS[shape],
-                cx=x,
-                cy=y,
-                sx=w,
-                sy=h,
-                theta=angle % (2 * math.pi),
-                flip=flip > 0.5,
-                outline=False,
-                opacity=1.0,
-                color=(r, g, b),
-            )
-        )
-    return without_idle(out)
+    items = [*zip(flat.shape, flat.pose, flat.color, strict=True), *sheet.marks]
+    return [_layer(*v, sheet) for v in items]
+
+
+def to_layers(stack: Stack, sheet: Sheet) -> list[Layer]:
+    return without_idle(_drawn(stack, sheet))
 
 
 def without_idle(layers: list[Layer], least: float = 0.0002) -> list[Layer]:
@@ -240,6 +298,8 @@ def draw_emblem(
     settings = settings or Settings()
     started = time.perf_counter()
     pixels = np.asarray(image.convert("RGB") if isinstance(image, Image.Image) else image)
+    if settings.style == "art":
+        return _poster(pixels, settings, on_step, started)
     sheet, kind = make_sheet(pixels, settings)
     look = Look(layers=settings.layers)
     chains, rounds, moves, fine_moves, fine = _EFFORT[settings.effort]
@@ -247,7 +307,12 @@ def draw_emblem(
     # A move on the fine grid takes about four times as long.
     work = rounds * moves + fine_rounds * fine_moves * 4
 
-    problem = Problem(sheet, look, 128)
+    goal = sheet
+    if sheet.marks:
+        # The search builds what lies under the marks, and does not care where they cover it.
+        goal = sheet.without_marks()
+        look = replace(look, layers=max(settings.layers - len(sheet.marks), 1))
+    problem = Problem(goal, look, 128)
     state = Chains.start(problem, chains)
     improve(
         problem,
@@ -258,7 +323,7 @@ def draw_emblem(
         on_round=lambda r, c: on_step((r + 1) * moves / work, to_layers(c.best(), sheet)),
     )
     if fine_moves:
-        problem = Problem(sheet, look, fine)
+        problem = Problem(goal, look, fine)
         before = rounds * moves
         improve(
             problem,
@@ -268,11 +333,63 @@ def draw_emblem(
             moves=fine_moves,
             heat=0.12,
             on_round=lambda r, c: on_step(
-                (before + (r + 1) * fine_moves * 4) / work, to_layers(c.best(), sheet)
+                (before + (r + 1) * fine_moves * 4) / work,
+                to_layers(c.best(), sheet),
             ),
         )
     stack = settle(problem, state.best())
     return Emblem(to_layers(stack, sheet), sheet, kind, time.perf_counter() - started)
+
+
+def _poster(
+    image: Arr,
+    settings: Settings,
+    on_step: Callable[[float, list[Layer]], None],
+    started: float,
+) -> Emblem:
+    """A face in the art style.
+
+    The error alone cannot tell which of two stacks still looks like the person, so between
+    rounds the best chains are also judged by the network that found the face.
+    """
+    person = _person(image, settings)
+    assert person is not None  # it is an error in this style
+    face, parts, models = person
+    most = settings.layers
+    mustache = settings.mustache
+    if mustache is None:
+        mustache = has_mustache(image, face, models)
+    sheet = best_poster(image, face, parts, models, settings.palette, mustache, most)
+    sheet = _focused(sheet, settings)
+    goal, look = sheet.without_marks(), Look(layers=max(most - len(sheet.marks), 1))
+    plan, chains = _ART[settings.effort], _EFFORT[settings.effort][0]
+    work = sum(rounds * moves * res**2 for res, rounds, moves, *_ in plan)
+    done = 0
+
+    def worth(stack: Stack) -> float:
+        return value(render(_drawn(stack, sheet), 512, 1), image, face, models)
+
+    state: Chains | None = None
+    for i, (res, rounds, moves, heat, price, judged) in enumerate(plan):
+        problem = Problem(goal, replace(look, layer=price), res)
+        if state is None:
+            state = Chains.start(problem, chains)
+
+        def report(
+            r: int, c: Chains, res: int = res, one: int = moves, last: int = rounds - judged
+        ) -> None:
+            nonlocal done
+            done += one * res**2
+            if r >= last:
+                base = max(c.cost.min(), 1e-6)
+                c.cost[:] = [e / base - _SAY * worth(c.stack(k)) for k, e in enumerate(c.cost)]
+            on_step(done / work, to_layers(c.best(), sheet))
+
+        seed = settings.seed + 5 * i
+        improve(problem, state, seed=seed, rounds=rounds, moves=moves, heat=heat, on_round=report)
+    assert state is not None
+    stack = settle(problem, state.best(), neat=0)
+    return Emblem(to_layers(stack, sheet), sheet, "face", time.perf_counter() - started)
 
 
 __all__ = ["Emblem", "Settings", "Spot", "draw_emblem", "looks_drawn", "make_sheet"]

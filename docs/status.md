@@ -15,6 +15,9 @@ why in [decisions.md](decisions.md), and how it is judged in
 - **Joins.** Where two shapes should meet in one line there can be a small step or nick.
 - **Rows of like things**, such as teeth or feather marks, do not always come out alike.
 
+- **Faces in the art style.** A head turned to the side, or one half of a face in deep shadow, can
+  lose an eye or the mouth. It takes a minute or two, longer than the clean style.
+
 ## Not known
 
 - No emblem has been placed in the game itself. Shapes and transforms follow
@@ -23,8 +26,9 @@ why in [decisions.md](decisions.md), and how it is judged in
 
 ## Next
 
-1. Place one emblem in the game by hand from its guide, and correct whatever is off.
-2. Rows of like things as one decision, the way mirrored parts are now.
-3. Find eyes that touch other lines.
-4. Hold a shape in the middle of an even subject to the center line. It can end up a tenth of a
+1. A use for layers left over that makes the emblem better, not busier.
+2. Place one emblem in the game by hand from its guide, and correct whatever is off.
+3. Rows of like things as one decision, the way mirrored parts are now.
+4. Find eyes that touch other lines.
+5. Hold a shape in the middle of an even subject to the center line. It can end up a tenth of a
    cell beside it.

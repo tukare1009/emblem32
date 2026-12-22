@@ -7,6 +7,10 @@ checks them. Without them, or with a box drawn by hand, GrabCut does the job alo
 
 import hashlib
 import os
+import shutil
+import ssl
+import subprocess
+import urllib.error
 import urllib.request
 from functools import cache
 from pathlib import Path
@@ -19,6 +23,7 @@ from .sheet import Arr, ellipse
 
 MODEL_URL = "https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx"
 MODEL_SHA256 = "309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8"
+NOT_IT = "the download is not the file that was expected; nothing was kept"
 Box = tuple[float, float, float, float]  # left, top, right, bottom, in canvas widths
 
 
@@ -34,24 +39,47 @@ def _sound(path: Path, size: int, changed: int, sha256: str) -> bool:
     return hashlib.sha256(path.read_bytes()).hexdigest() == sha256
 
 
-def model_path(sha256: str = MODEL_SHA256) -> Path | None:
-    """The finder, if it is here and whole."""
-    path = cache_dir() / "u2netp.onnx"
+def model_path(sha256: str = MODEL_SHA256, name: str = "u2netp.onnx") -> Path | None:
+    """A network's file, if it is here and whole; the subject finder unless told otherwise."""
+    path = cache_dir() / name
     if not path.is_file():
         return None
     now = path.stat()
     return path if _sound(path, now.st_size, now.st_mtime_ns, sha256) else None
 
 
+def download(url: str) -> bytes:
+    """What lies at an address, over a connection whose certificate was checked."""
+    try:
+        with urllib.request.urlopen(url, timeout=60) as reply:
+            data: bytes = reply.read()
+            return data
+    except urllib.error.URLError as error:
+        # Windows installs a root certificate when one of its own programs first needs it, and
+        # Python only sees those already there. The system's curl checks certificates as well.
+        curl = shutil.which("curl")
+        if curl is None or not isinstance(error.reason, ssl.SSLCertVerificationError):
+            raise
+        patience = ["--connect-timeout", "20", "--speed-limit", "1000", "--speed-time", "30"]
+        command = [curl, "-fsSL", "--proto", "=https", *patience, "--", url]
+        got = subprocess.run(command, capture_output=True, check=False)
+        if got.returncode != 0:
+            raise
+        return got.stdout
+
+
 def fetch_model(url: str = MODEL_URL, sha256: str = MODEL_SHA256) -> Path:
     """Download the subject finder, check it, and keep it. Once is enough."""
     if (kept := model_path(sha256)) is not None:
         return kept
-    with urllib.request.urlopen(url, timeout=60) as reply:
-        data = reply.read()
+    return keep(download(url), "u2netp.onnx", sha256)
+
+
+def keep(data: bytes, name: str, sha256: str) -> Path:
+    """Save a download, if it is what was expected."""
     if hashlib.sha256(data).hexdigest() != sha256:
-        raise ValueError("the download is not the file that was expected; nothing was kept")
-    path = cache_dir() / "u2netp.onnx"
+        raise ValueError(NOT_IT)
+    path = cache_dir() / name
     path.parent.mkdir(parents=True, exist_ok=True)
     part = path.with_suffix(".part")
     part.write_bytes(data)

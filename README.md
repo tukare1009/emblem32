@@ -58,13 +58,34 @@ search, which takes a minute or two, once.
 
 ### Photographs
 
-Fetch the subject finder first, or most photographs come out badly. It is a small model, a
-4.6 MB download from the [rembg](https://github.com/danielgatis/rembg) project, and is needed
-once. After that everything runs offline. In the app, press *fetch the finder*.
+Fetch the finder first, or most photographs come out badly. It is a few small models that find
+the subject and the parts of a face: a 25 MB download from the
+[rembg](https://github.com/danielgatis/rembg) project and from Google's
+[MediaPipe](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker), needed once.
+After that everything runs offline, and no picture leaves the computer. In the app, press *fetch the finder*.
 
 ```bash
 uv run emblem32 photo.jpg -o runs/photo --fetch-finder
 ```
+
+### Faces
+
+A person's face is found by itself and drawn part by part. There is a second style for faces,
+*art*: light and shadow in the colors of a poster.
+
+```bash
+uv run emblem32 portrait.jpg -o runs/portrait --style art --palette ember
+```
+
+![Two paintings, their emblems in the clean style, and the art style in all four palettes](docs/images/art-style.png)
+
+*Vermeer's Girl with a Pearl Earring and Leonardo's Mona Lisa: the painting, the clean style, then the
+art style as ember and orchid, and as harbor and moss.*
+
+The palettes are `ember`, `harbor`, `orchid` and `moss`; in the app, a finished emblem changes
+from one to another at a press. Crop close to the face. A mustache is
+found by itself; `--mustache` and `--no-mustache` overrule that, since a thin or white one can be
+missed. This style takes a minute or two.
 
 ### The guide
 
@@ -79,8 +100,8 @@ from the center lines. Every value in it is one the emblem was built from.
 | `--detail 0` to `1` | It is too busy, or too bare |
 | `--colors N`, `--layers N` | You want fewer |
 | `--subject L,T,R,B` | The wrong thing was cut out of a photograph |
-| `--halves match` or `free` | The two halves should mirror each other, or should not |
-| `--kind drawing`, `photo` or `scene` | It took the picture for something else |
+| `--halves match` or `free` | The two halves should mirror each other, or should not. A face has its own rules, so this and `--detail` do nothing for one |
+| `--kind face`, `photo`, `drawing` or `scene` | It took the picture for something else. In the app, press the right one next to the finished emblem |
 
 What works best is one subject, from the front or the side, with bold shapes and clear
 edges. Fur, crowds and small print do not survive in 32 shapes.
@@ -145,12 +166,18 @@ pixel error against a flattened copy of the picture, with translucent layers, an
   [the data notice](src/emblem32/data/README.md).
 - The subject finder is [U²-Net](https://github.com/xuebinqin/U-2-Net) (its small
   version, Apache 2.0), downloaded from the rembg project and not included here.
+- Faces are found and taken apart by three models of Google's MediaPipe (BlazeFace, Face Mesh
+  and the multiclass selfie segmenter; Apache 2.0 by their model cards), downloaded from Google
+  and not included here. They run on [LiteRT](https://github.com/google-ai-edge/LiteRT)
+  (Apache 2.0).
 - Optional models for the torch engine, downloaded from their publishers and not included
   here: [DINOv2 small](https://huggingface.co/facebook/dinov2-small) and
   [SAM ViT-B](https://huggingface.co/facebook/sam-vit-base), both Apache 2.0, and
   [CLIP ViT-B/32](https://huggingface.co/openai/clip-vit-base-patch32), whose
   [code is MIT licensed](https://github.com/openai/CLIP) and whose model page states
   no licence for the weights.
+- The painting in the example is in the public domain; the photograph of it is from the
+  Mauritshuis, by way of [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:1665_Girl_with_a_Pearl_Earring.jpg).
 - The older engines' face detector ships with OpenCV under its own BSD-style licence.
 
 This is an unofficial fan project. It is not affiliated with, endorsed by or sponsored

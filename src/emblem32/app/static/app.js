@@ -2,7 +2,7 @@ import { $, ask, clamp, h, s, say } from "./dom.js";
 import { cells, dial, emblem, grid, picture, rgb, rulers, setShapes, shapeAlone, shapeName, shapePlain, table } from "./draw.js";
 
 const SCREENS = ["picture", "emblem", "guide"];
-const START = { layers: 32, colors: 0, detail: 0.5, kind: "auto", mirror: null, spots: [], box: null };
+const START = { layers: 32, colors: 0, detail: 0.5, kind: "auto", style: "clean", palette: "ember", mustache: null, mirror: null, spots: [], box: null };
 const CHECK_EVERY = 5; // layers between two looks at the television
 
 const app = {
@@ -92,6 +92,7 @@ const start = attempt(async (effort) => {
   if (!(await saveEdit())) return;
   const { job } = await ask("POST", `/api/emblems/${app.entry.id}/build`, {
     ...app.asked, colors: app.asked.colors < 2 ? 0 : app.asked.colors, box: boxCounts() ? app.asked.box : null, effort,
+    kind: isArt() ? "face" : app.asked.kind,
   });
   Object.assign(app, { edit: null, undo: [], held: 0, compare: "none" });
   follow(job);
@@ -347,15 +348,15 @@ const fetchFinder = attempt(async (e) => {
   e.target.textContent = "fetching";
   try {
     await ask("POST", "/api/finder", {});
-    say("The subject finder is ready.");
+    say("The finder is ready.");
   } finally {
     await refresh();
     draw();
   }
 });
 
-const finderNote = () => !app.state.finder && h("div", { class: "group" }, h("h2", {}, "Subject finder"),
-  h("p", { class: "note" }, "Photographs come out much better with a small model that finds the subject. It is one 4.6 MB download, from the rembg project on GitHub, and then runs here."),
+const finderNote = () => !app.state.finder && h("div", { class: "group" }, h("h2", {}, "Subject and face finder"),
+  h("p", { class: "note" }, "Photographs come out much better with small models that find the subject and the parts of a face. They are a 25 MB download, from the rembg project on GitHub and from Google's MediaPipe, and then run here."),
   h("button", { class: "act", id: "finder", onclick: fetchFinder }, "fetch the finder"));
 
 // Picture
@@ -383,7 +384,32 @@ const TOOLS = {
 };
 
 /** Drawings and scenes are used whole, so there is no subject to find in them. */
-const boxCounts = () => ["auto", "photo"].includes(app.asked.kind);
+// What a picture can show, and the engine's word for it.
+const KINDS = [["face", "face"], ["object", "photo"], ["drawing", "drawing"], ["scene", "scene"]];
+const kindName = (kind) => KINDS.find(([, v]) => v === kind)?.[0] ?? kind;
+/** The version on the table again, but as something else: with its own crop and settings. */
+const buildAs = (kind, style = "clean") => {
+  app.asked = structuredClone({ ...START, crop: { ...app.entry.start }, ...(version().asked ?? {}), kind, style });
+  start("full");
+};
+const isArt = () => app.asked.style === "art";
+
+/** Each poster as a button that shows its colors. */
+const posters = (value, set) => h("div", { class: "posters", role: "group", "aria-label": "poster" }, Object.entries(app.state.palettes).map(([name, colors]) =>
+  h("button", { id: `poster-${name}`, "aria-pressed": String(name === value), onclick: () => set(name) },
+    h("span", { class: "swatches", "aria-hidden": "true" }, colors.map((c) => h("i", { style: `background:${c}` }))), name)));
+
+/** The poster an emblem is colored as, as long as no color of it was changed by hand. */
+const posterOf = (layers) => Object.keys(app.state.palettes).find((name) => layers.every((v) => app.state.palettes[name].includes(hex(v.color))));
+
+/** The same shapes in the colors of another poster. */
+function repaint(name) {
+  const now = posterOf(layersNow()), from = app.state.palettes[now], to = app.state.palettes[name];
+  if (name === now) return;
+  change(layersNow().map((v) => ({ ...v, color: parts(to[from.indexOf(hex(v.color))]) })));
+}
+
+const boxCounts = () => !isArt() && ["auto", "photo"].includes(app.asked.kind);
 const LEAST_BOX = 0.08;
 
 /** Move the crop by shares of itself, and zoom about a point of it. */
@@ -410,18 +436,22 @@ function pictureScreen() {
     failure(),
     h("div", { class: "group" }, h("h1", {}, "Frame it"),
       pick("tool", Object.keys(TOOLS).map((t) => [t, t]), app.tool, (v) => (app.tool = v)),
-      h("p", { class: "note" }, app.tool === "subject" && !boxCounts() ? `Only photographs have a subject to find. Set kind to photo to use a box; it is set to ${a.kind}.` : TOOLS[app.tool]),
+      h("p", { class: "note" }, app.tool === "subject" && isArt() ? "The art style finds the face by itself. A box is for the clean style." : app.tool === "subject" && !boxCounts() ? `A box is for a photograph with one subject. Set shows to object to use it; it is set to ${kindName(a.kind)}.` : TOOLS[app.tool]),
       app.tool === "crop" && cropButtons(),
       app.tool === "crop" && reset("reset the crop", () => (a.crop = { ...app.entry.start })),
       app.tool === "mark" && a.spots.length > 0 && reset(`clear ${plural(a.spots.length, "mark")}`, () => (a.spots = [])),
       app.tool === "subject" && a.box && reset("clear the box", () => (a.box = null))),
     h("div", { class: "group" }, h("h2", {}, "Build it"),
+      pick("style", [["clean", "clean"], ["art", "art"]], a.style, set("style")),
+      isArt() && h("p", { class: "note" }, "For faces: light and shadow in the colors of a poster. Crop close to the face. It takes a minute or two."),
+      isArt() && posters(a.palette, (name) => { a.palette = name; draw(); }),
+      isArt() && pick("mustache", [["auto", null], ["yes", true], ["no", false]], a.mustache, set("mustache")),
       slider("layers", "layers", 8, 32, 1, String),
-      slider("detail", "detail", 0, 1, 0.1, (v) => (v < 0.35 ? "bold" : v > 0.65 ? "fine" : "even")),
+      !isArt() && a.kind !== "face" && slider("detail", "detail", 0, 1, 0.1, (v) => (v < 0.35 ? "bold" : v > 0.65 ? "fine" : "even")),
       // One color is no emblem, so the slider's first two places both mean "choose for me".
-      slider("colors", "colors", 1, 12, 1, (v) => (v < 2 ? "auto" : String(v))),
-      pick("kind", [["auto", "auto"], ["drawing", "drawing"], ["photo", "photo"], ["scene", "scene"]], a.kind, set("kind")),
-      pick("halves", [["auto", null], ["match", true], ["as is", false]], a.mirror, set("mirror"))),
+      !isArt() && slider("colors", "colors", 1, 12, 1, (v) => (v < 2 ? "auto" : String(v))),
+      !isArt() && pick("shows", [["auto", "auto"], ...KINDS], a.kind, set("kind")),
+      !isArt() && a.kind !== "face" && pick("halves", [["auto", null], ["match", true], ["as is", false]], a.mirror, set("mirror"))),
     finderNote(),
     h("div", { class: "group" },
       h("button", { class: "act main", id: "build", disabled: Boolean(app.build), onclick: () => start("full") }, app.build ? "building" : "build"),
@@ -585,6 +615,7 @@ function comparison(side) {
 }
 
 const keyOf = (v) => v.color.map(Math.round).join();
+const parts = (text) => [1, 3, 5].map((p) => parseInt(text.slice(p, p + 2), 16));
 const hex = (c) => `#${c.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
 /** Each color once, lettered in the order the guide letters them. */
 const colorsOf = (layers) => [...new Set(layers.map(keyOf))].map((key, i) => ({
@@ -619,13 +650,14 @@ async function saveEdit() {
   if (!app.edit) return true;
   let saved;
   try {
-    saved = await ask("POST", `/api/emblems/${app.entry.id}/${app.number}`, { layers: app.edit });
+    saved = await ask("POST", `/api/emblems/${app.entry.id}/${app.number}`, { layers: app.edit, palette: posterOf(app.edit) });
   } catch (error) {
     say(`Not saved. ${error.message}`);
     return false;
   }
   app.entry.versions.push(saved);
   Object.assign(app, { number: saved.number, edit: null, undo: [] });
+  if (isArt()) app.asked.palette = saved.asked.palette;
   say(`Saved as version ${saved.number}.`);
   draw();
   return true;
@@ -645,7 +677,7 @@ function tint({ key, name, color }) {
   const recolor = (next) => setTimeout(() => change(layersNow().map((v) => (keyOf(v) === key ? { ...v, color: next } : v))));
   return h("div", { class: "tint" }, h("b", { class: "mono" }, name),
     h("input", { type: "color", id: `tint-${name}`, "aria-label": `color ${name}`, value: hex(color),
-      onchange: (e) => recolor([1, 3, 5].map((p) => parseInt(e.target.value.slice(p, p + 2), 16))) }),
+      onchange: (e) => recolor(parts(e.target.value)) }),
     h("div", { class: "rgb" }, ["red", "green", "blue"].map((part, j) => h("input", {
       type: "number", class: "num", id: `tint-${name}-${part}`, "aria-label": `color ${name}, ${part}`, min: 0, max: 255, value: color[j],
       onchange: (e) => recolor(color.map((x, k) => (k === j ? clamp(Math.round(Number(e.target.value)), 0, 255) : x))),
@@ -668,7 +700,7 @@ function emblemScreen() {
       h("p", { class: "note" }, "The best so far. It keeps changing until the end."),
       h("button", { class: "act", id: "stop", onclick: attempt(() => ask("DELETE", `/api/jobs/${app.build.id}`)) }, "stop"))];
   }
-  const colors = colorsOf(all), held = all[app.held - 1];
+  const colors = colorsOf(all), held = all[app.held - 1], art = version().asked?.style === "art";
   const others = entry.versions.filter((w) => w.number !== app.number).slice(-2);
   const file = (form, name) => h("a", { class: "act", id: `save-${form}`, href: `/api/emblems/${entry.id}/${app.number}.${form}`, download: `${entry.name}-${app.number}.${form}` }, name);
   return [side, [
@@ -690,6 +722,13 @@ function emblemScreen() {
           h("div", { class: "sizes" }, [96, 48].map((n) => h("figure", {}, emblem(all, { width: n, height: n }), h("figcaption", {}, `${n} px`)))),
           h("button", { class: "act main", id: "guide", onclick: () => go("guide") }, ["place it in the game", "carry on with the guide", "look through the guide"][version().done.length === all.length ? 2 : Number(version().done.length > 0)]),
           h("div", { class: "acts" }, h("button", { class: "act", id: "again", onclick: () => go("picture") }, "build again"))),
+        art && posterOf(all) && h("div", { class: "group" }, h("h2", {}, "Poster"), posters(posterOf(all), repaint)),
+        h("div", { class: "group" }, h("h2", {}, art ? "Drawn as art" : `Drawn as ${kindName(version().kind) === "object" ? "an" : "a"} ${kindName(version().kind)}`),
+          h("p", { class: "note" }, "Build it as something else. This version stays."),
+          h("div", { class: "acts" },
+            !art && version().kind === "face" && h("button", { class: "act", id: "as-art", onclick: () => buildAs("face", "art") }, "art"),
+            KINDS.filter(([, v]) => art || v !== version().kind).map(([name, v]) =>
+              h("button", { class: "act", id: `as-${v}`, disabled: Boolean(app.build), onclick: () => buildAs(v) }, name)))),
         h("div", { class: "group" }, tintHead("Colors"), colors.map(tint))],
     h("div", { class: "group" }, h("h2", {}, "Look closer"),
       pick("compare", [["off", "none"], ["picture", "picture"], ...others.map((w) => [`v ${w.number}`, w.number])], app.compare, (x) => (app.compare = x)),

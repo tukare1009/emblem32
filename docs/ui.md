@@ -42,8 +42,8 @@ Not allowed: gradients, glass, glows, emoji or sparkle icons, large rounded card
 
 ## Screens
 
-1. **picture**: the square with the picture under it. Drag and zoom to crop. Tap to mark what matters; drag a box if the subject was found wrongly. Beside it, the few choices that change the result.
-2. **emblem**: the best so far while it builds, the strip filling. Then compare with the picture or another version, change colors, hide or remove a layer, build again.
+1. **picture**: the square with the picture under it. Drag and zoom to crop. Tap to mark what matters; drag a box if the subject was found wrongly. Beside it, the few choices that change the result. In the art style the choices that would do nothing are gone, and the posters show their colors.
+2. **emblem**: the best so far while it builds, the strip filling. Then compare with the picture or another version, change colors, swap the poster of an art emblem, hide or remove a layer, build again.
    A change that is not saved when you leave is saved as a new version, never lost.
 3. **guide**: one layer at a time. Rulers flag its edges and a cross marks its center; the panel gives the plain shape and where to find it, color, size before turning, turn, center. *Done* moves on and is remembered, on every device; if the computer cannot be reached the page says so and tries again. On a phone the whole step fits between the browser's bars, 390 x 664, so nothing has to be scrolled with a controller in the other hand.
 
@@ -51,6 +51,6 @@ The theme control is one small half-filled circle at the end of the top line.
 
 ## Privacy
 
-It listens on this computer only and keeps pictures in `~/.emblem32`. The one thing it ever fetches from the internet is the subject finder, when its button is pressed. No picture leaves the computer, except to a phone that was let in.
+It listens on this computer only and keeps pictures in `~/.emblem32`. The one thing it ever fetches from the internet is the subject and face finder, when its button is pressed. No picture leaves the computer, except to a phone that was let in.
 
 Opening it to a phone is a separate, deliberate step: it then also listens on the home network, behind a key in the address, until that is closed again or the app stops. The connection is plain HTTP, so someone already able to read the traffic of that network could read the key. Open it at home, not on a public network.

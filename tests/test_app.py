@@ -146,6 +146,11 @@ def test_a_change_is_kept_beside_the_original(client: Client, scene: Image.Image
     layers = client.json("GET", f"/api/emblems/{key}")["versions"][0]["layers"]
     changed = client.json("POST", f"/api/emblems/{key}/1", {"layers": layers[:-1]}, 201)
     assert changed["number"] == 2 and changed["from"] == 1
+    assert "palette" not in changed["asked"]
+    repainted = {"layers": layers[:-1], "palette": "harbor"}
+    third = client.json("POST", f"/api/emblems/{key}/1", repainted, 201)
+    assert third["asked"]["palette"] == "harbor"
+    client.json("DELETE", f"/api/emblems/{key}/3")
 
     strange = [
         [],
@@ -205,6 +210,13 @@ def test_a_build_that_fails_says_why(
     key = client.json("POST", "/api/emblems", png(scene), 201)["id"]
     job = client.json("POST", f"/api/emblems/{key}/build", {}, 202)["job"]
     assert b"out of paint" in client.ask("GET", f"/api/jobs/{job}")[2]
+
+    def unfit(*args: object) -> None:
+        raise ValueError("no face was found")
+
+    monkeypatch.setattr(jobs, "draw_emblem", unfit)
+    job = client.json("POST", f"/api/emblems/{key}/build", {}, 202)["job"]
+    assert b'"No face was found."' in client.ask("GET", f"/api/jobs/{job}")[2]
 
 
 def test_requests_that_make_no_sense_are_explained(client: Client, scene: Image.Image) -> None:
@@ -324,12 +336,26 @@ def test_without_a_network_the_phone_door_stays_shut(
     assert "network" in client.json("POST", "/api/phone", {}, 400)["error"]
 
 
+def test_a_style_is_read_and_checked(client: Client) -> None:
+    art = server.read_settings({"style": "art", "palette": "moss", "mustache": True})
+    assert (art.style, art.palette, art.mustache) == ("art", "moss", True)
+    assert server.read_settings({}).style == "clean"
+    for wrong in ({"style": "oil"}, {"palette": "mud"}, {"style": "art", "kind": "scene"}):
+        with pytest.raises(BadRequest):
+            server.read_settings(wrong)
+    assert "ember" in client.json("GET", "/api/state")["palettes"]
+
+
 def test_the_subject_finder_is_fetched_only_when_asked(
     client: Client, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     assert client.json("GET", "/api/state")["finder"] is False
-    monkeypatch.setattr(server, "fetch_model", lambda: None)
+    got: list[str] = []
+    monkeypatch.setattr(server, "fetch_model", lambda: got.append("subject"))
+    monkeypatch.setattr(server, "fetch_face_models", lambda: got.append("face"))
     assert client.json("POST", "/api/finder")["finder"] is True
+
+    assert got == ["subject", "face"]
 
     def offline() -> None:
         raise OSError("no network")
