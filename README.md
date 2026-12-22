@@ -1,20 +1,21 @@
 # emblem32
 
-Rebuilds an image as a stack of at most 32 shapes from the emblem editor in *Call of
-Duty: Black Ops II*, and writes a guide for placing each one by hand.
+Turns a picture into an emblem of at most 32 shapes from the emblem editor in *Call of
+Duty: Black Ops II*, and writes a guide for placing each shape by hand.
 
-![Four example pictures, and each one rebuilt by the CPU engine and by the torch engine](docs/images/before-after.png)
+![Eight pictures, and the emblem made from each](docs/images/flat-examples.png)
 
-*Top: the example images, drawn by a script in this repository. Middle: the CPU engine
-with default settings. Bottom: the torch engine, the better of two attempts.*
+*Eight of the better results, with the [subject finder](#photographs) and otherwise default
+settings, and nothing marked by hand. [All 35](benchmark/README.md#results), good and bad.*
 
-The editor has a fixed set of shapes, no image import and a limit of 32 layers. That
-makes this a small, awkward optimization problem: pick 32 shapes, and for each one a
-position, size, angle, color and opacity, so that the stack reads as the picture.
+The editor has a fixed set of shapes, no image import and a limit of 32 layers. So the
+tool does not chase the closest pixels. It first decides what the drawing is, a few flat
+parts in a few colors with the features kept before the background, and then covers those
+parts with as few shapes as will do.
 
 ## Try it
 
-Needs Python 3.12 or later. A GPU is optional.
+Needs Python 3.12 or later. It runs on the CPU.
 
 ```bash
 git clone https://github.com/tukare1009/emblem32
@@ -23,112 +24,114 @@ uv sync
 uv run emblem32 examples/images/fox.png -o runs/fox
 ```
 
-This takes about five minutes on a desktop CPU (Ryzen 7 7700X). For a rough result in
-about a minute and a half, add `--res 96 --candidates 500 --refine-passes 1`.
+A build takes about 25 seconds on a desktop CPU (Ryzen 7 7700X), longer when it is busy.
+`--effort quick` is a rougher look in about five. The very first run also compiles the
+search, which takes a minute or two, once.
 
 | File | What it is |
 |---|---|
-| `guide.png`, `steps/` | One card per layer: the shape alone, then the canvas after placing it |
-| `template.txt`, `template.json` | The same steps as numbers: shape, position, size, angle, color, opacity |
-| `emblem.png` | The finished emblem |
-| `comparison.png` | The original, the flattened target and the emblem |
-| `simplified.png` | The flattened target alone |
-| `attempts/` | Every attempt, when `--best-of` is used |
+| `guide.html` | The guide as one page: every layer with the shape, color, size, turn and place |
+| `guide.txt` | The same steps as text |
+| `emblem.png`, `emblem.svg` | The finished emblem |
+| `sheet.png` | The flat drawing it was built from |
+| `layers.json` | The layers as numbers |
 
-![The last card of the fox guide](docs/images/step-card.png)
+### Photographs
+
+Fetch the subject finder first, or most photographs come out badly. It is a small model, a
+4.6 MB download from the [rembg](https://github.com/danielgatis/rembg) project, and is needed
+once. After that everything runs offline.
+
+```bash
+uv run emblem32 photo.jpg -o runs/photo --fetch-finder
+```
+
+### The guide
+
+The game shows a 10 by 10 grid and no numbers, so the guide gives lengths in grid cells
+from the center lines. Every value in it is one the emblem was built from.
+
+## When the result is not what you wanted
+
+| Option | Use it when |
+|---|---|
+| `--focus X,Y` | A small thing was lost. What lies there is kept, whatever it costs. In percent; repeatable |
+| `--detail 0` to `1` | It is too busy, or too bare |
+| `--colors N`, `--layers N` | You want fewer |
+| `--subject L,T,R,B` | The wrong thing was cut out of a photograph |
+| `--halves match` or `free` | The two halves should mirror each other, or should not |
+| `--kind drawing`, `photo` or `scene` | It took the picture for something else |
+
+What works best is one subject, from the front or the side, with bold shapes and clear
+edges. Fur, crowds and small print do not survive in 32 shapes.
 
 ## How it works
 
-1. **Flatten.** The image is reduced to a few solid regions, because 32 flat shapes
-   cannot draw a gradient.
-2. **Build.** Layers are added one at a time: large shapes first, then features, then
-   shading. For any candidate shape the best color has a closed form, so the search
-   only explores geometry.
-3. **Refine.** Each layer is adjusted again with the rest of the stack in place, and
-   all colors are solved together.
+1. **Sheet.** A drawing is reduced to its flat parts and its drawn lines. In a photograph
+   the subject is found first, then reduced to a few tones. What matters least is given up
+   until the rest should fit in the layers.
+2. **Cover.** Many searches run side by side, each adding, removing and moving shapes.
+   Layers are opaque and colors are fixed, so a try is cheap. Every layer has a price, and
+   mirrored parts are placed as one decision.
+3. **Settle.** Places, sizes and turns are rounded to what a person can follow, and the
+   emblem is checked again with the rounded values.
 
-![The fox after 2, 5, 9, 14, 20 and 32 layers](docs/images/build-order.png)
+[docs/method.md](docs/method.md) explains each step. [docs/decisions.md](docs/decisions.md)
+says why, and what was tried and dropped.
 
-There are two engines. The **CPU engine** needs only NumPy, Pillow and OpenCV. The
-**torch engine** scores up to 150,000 candidates per layer in batches, then moves all layers
-together by gradient descent through a differentiable signed-distance rasterizer. It
-can also use pretrained models: DINOv2 and CLIP to judge likeness, and Segment
-Anything to find regions.
+## How good is it
 
-[docs/method.md](docs/method.md) explains each step and names the prior work.
+On [35 benchmark pictures](benchmark/README.md) the emblems, built with the subject finder, were
+compared blind with those of the first version's CPU engine. Nine of the pictures were held out
+until the end. The judge was a language model shown unlabeled pairs, not a person.
 
-## The torch engine
+| | New one looks more drawn | New one preferred for use |
+|---|---|---|
+| 26 pictures used while building it | 26 | 25 |
+| 9 held out | 8 | 7, and 1 tie |
 
-Install the PyTorch build for your hardware from
-[pytorch.org](https://pytorch.org/get-started/locally/), then this package with pip:
+It does best on drawings and on faces seen from the front. It is weak on animals seen whole or
+from the side, on paintings and on engravings. [docs/status.md](docs/status.md) lists what is
+still wrong.
 
-```bash
-pip install "emblem32[models] @ git+https://github.com/tukare1009/emblem32"
-emblem32 photo.jpg --engine torch --best-of 2
-```
+## The older engines
 
-- The `models` extra downloads about 1.1 GB from Hugging Face on first use. Use the
-  `torch` extra or `--no-models` to go without.
-- It was run on an AMD Radeon RX 6950 XT (16 GB) with a ROCm build of PyTorch on
-  Windows. NVIDIA cards should work through CUDA but have not been tried.
-- `--device cpu` works too, slowly. The automated tests use it.
+`--engine cpu` and `--engine torch` are the first version of this project. They lower the
+pixel error against a flattened copy of the picture, with translucent layers, and write
+`guide.png`, `template.txt` and `steps/`. They remain for comparison, and
+[docs/method.md](docs/method.md) describes them.
 
-## Results
-
-RMSE is the pixel error against the flattened target, from 0 to 255, at the working
-resolution of 192. Lower is closer.
-
-| Image | CPU engine, defaults | Torch engine, `--best-of 2` |
-|---|---:|---:|
-| fox | 7.07 | 12.06 |
-| lighthouse | 8.43 | 7.20 |
-| balloon | 13.26 | 11.92 |
-| pear | 5.79 | 6.76 |
-
-```bash
-emblem32 examples/images/fox.png -o runs/cpu/fox
-emblem32 examples/images/fox.png -o runs/torch/fox --engine torch --best-of 2
-```
-
-The CPU runs took four and a half to six minutes each on a Ryzen 7 7700X. The torch
-runs took about nine minutes each on an RX 6950 XT, for two attempts. Both used seed 0,
-and the pretrained models chose between the torch engine's attempts by likeness, not
-RMSE. GPU results vary from run to run: two runs of the fox with the same seed and
-`--pool 20000 --survivors 128 --rounds 24 --refine-steps 60` gave 15.10 and 13.65.
-
-The torch engine is not clearly better here. It wins on two of the four images and
-clearly loses on the fox, where it spoils an eye. The gradient polish often raises the
-RMSE, and the final refinement does not always win that back. The balloon and pear
-targets also differ between the engines, because the models guide how those images are
-flattened, so their two columns are not strictly comparable.
+- The CPU engine takes about five minutes of processor time a picture, on one thread.
+- The torch engine needs the PyTorch build for your hardware from
+  [pytorch.org](https://pytorch.org/get-started/locally/), then
+  `pip install "emblem32[models] @ git+https://github.com/tukare1009/emblem32"`. The
+  `models` extra downloads about 1.1 GB from Hugging Face on first use; use the `torch`
+  extra or `--no-models` to go without. It was run on an AMD Radeon RX 6950 XT with a
+  ROCm build on Windows. NVIDIA cards should work but have not been tried.
 
 ## Limits
 
-- The target is the flattened image, so RMSE does not say how good an emblem looks.
-  Small features that carry a likeness hardly move it.
-- The same seed gives the same build on the CPU, given the same library versions. On
-  a GPU it does not, because some PyTorch operations are not deterministic there.
-- Positions in the template are percentages. The editor shows no numbers, so the step
-  images are the practical way to copy a build.
-- Shapes and transforms follow bo2emblem.online's copy of the editor. No build in this
-  repository has been checked against the game itself.
-- Face detection uses OpenCV's frontal-face detector. It misses many faces, and it is
-  tested here only with a stand-in, because no pictures of people are kept in this
-  repository. `--focus X,Y` marks a spot by hand.
-- Use images you have the right to use.
+- No emblem in this repository has been placed in the game itself. Shapes and transforms
+  follow bo2emblem.online's copy of the editor.
+- The same seed gives the same emblem on the same library versions.
+- It knows nothing about what it draws. Eyes are found as a pair of small marks on an
+  even subject, and it misses some, which is what `--focus` is for.
+- Use pictures you have the right to use.
 
 ## Credits and licences
 
 - The shape outlines come from [bo2emblem.online](https://bo2emblem.online), an
   independent fan site. **The MIT licence covers the code, not the shape data**; see
   [the data notice](src/emblem32/data/README.md).
-- Optional models, downloaded from their publishers and not included here:
-  [DINOv2 small](https://huggingface.co/facebook/dinov2-small) and
+- The subject finder is [U²-Net](https://github.com/xuebinqin/U-2-Net) (its small
+  version, Apache 2.0), downloaded from the rembg project and not included here.
+- Optional models for the torch engine, downloaded from their publishers and not included
+  here: [DINOv2 small](https://huggingface.co/facebook/dinov2-small) and
   [SAM ViT-B](https://huggingface.co/facebook/sam-vit-base), both Apache 2.0, and
   [CLIP ViT-B/32](https://huggingface.co/openai/clip-vit-base-patch32), whose
   [code is MIT licensed](https://github.com/openai/CLIP) and whose model page states
   no licence for the weights.
-- The face detector's files ship with OpenCV under their own BSD-style licence.
+- The older engines' face detector ships with OpenCV under its own BSD-style licence.
 
 This is an unofficial fan project. It is not affiliated with, endorsed by or sponsored
 by Activision, Treyarch or bo2emblem.online. Call of Duty and Black Ops are trademarks
@@ -140,5 +143,4 @@ of Activision Publishing, Inc. The tool does not touch the game or its files.
 uv sync --all-extras
 uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run pytest
 uv run python examples/make_images.py            # redraw the example images
-uv run python examples/make_figures.py runs      # redraw the figures from runs/cpu/fox, ...
 ```

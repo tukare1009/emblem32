@@ -37,5 +37,8 @@ jobs:
           uv venv clean
           uv pip install --python clean built/*.whl
           cd built
-          uv run --no-project --python ../clean python -m emblem32 ../examples/images/fox.png -o out --res 64 --layers 6 --candidates 100 --refine-passes 0
-          test -s out/template.txt && test -s out/guide.png
+          run() { uv run --no-project --python ../clean python -m emblem32 ../examples/images/fox.png "$@"; }
+          run -o flat --effort quick
+          test -s flat/guide.html && test -s flat/guide.txt && test -s flat/emblem.png
+          run -o cpu --engine cpu --res 64 --layers 6 --candidates 100 --refine-passes 0
+          test -s cpu/template.txt && test -s cpu/guide.png

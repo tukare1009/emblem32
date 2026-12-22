@@ -29,6 +29,10 @@ def load_image(path: str | Path) -> Image.Image:
 def normalize(image: Image.Image) -> Image.Image:
     """The image as RGB, turned upright, with any transparency placed on white."""
     image = ImageOps.exif_transpose(image)
+    if image.mode.startswith("I"):  # 16 bits a pixel, which convert() would cut off at 255
+        gray = np.clip(np.asarray(image).astype(np.int64), 0, 65535)
+        shift = 8 if image.mode != "I" or gray.max() > 255 else 0
+        image = Image.fromarray((gray >> shift).astype(np.uint8))
     if image.has_transparency_data:
         image = image.convert("RGBA")
         image = Image.alpha_composite(Image.new("RGBA", image.size, "white"), image)

@@ -1,4 +1,4 @@
-"""Draw the README's figures from finished builds of the example images.
+"""Draw the older engines' figure in docs/method.md from finished builds of the example images.
 
 python examples/make_figures.py RUNS [outdir]
 
@@ -6,15 +6,10 @@ RUNS must hold one output folder per engine and example: RUNS/cpu/fox, RUNS/torc
 and so on. RUNS/torch may be missing.
 """
 
-import json
 import sys
 from pathlib import Path
 
 from PIL import Image
-
-from emblem32.arrays import to_image
-from emblem32.export import from_rows
-from emblem32.layers import render_layers
 
 NAMES = ("fox", "lighthouse", "balloon", "pear")
 SOURCES = Path(__file__).parent / "images"
@@ -40,15 +35,6 @@ def main(runs: Path, outdir: Path) -> None:
         if (runs / engine).is_dir():
             figure.append([Image.open(runs / engine / name / "emblem.png") for name in NAMES])
     grid(figure, 300).save(outdir / "before-after.png", optimize=True)
-
-    fox = runs / "cpu" / "fox"
-    rows = json.loads((fox / "template.json").read_text(encoding="utf-8"))
-    layers = from_rows(rows)
-    counts = [2, 5, 9, 14, 20, len(layers)]
-    stages = [to_image(render_layers(layers[:count], 400)) for count in counts]
-    grid([stages], 196).save(outdir / "build-order.png", optimize=True)
-    card = Image.open(fox / "steps" / f"step_{len(layers):02d}.png")
-    card.save(outdir / "step-card.png", optimize=True)
 
 
 if __name__ == "__main__":

@@ -1,11 +1,71 @@
 # Method
 
-The input is an image. The output is at most 32 layers, each a shape from a fixed
-set with a position, width, height, rotation, optional flip, opacity (25, 50, 75 or
-100%) and color. This page follows the pipeline in order and names the module that
-does each step.
+The input is a picture. The output is at most 32 layers, each a shape from a fixed set
+with a position, width, height, turn, optional flip and color. This page follows the flat
+engine, the default, and names the module that does each step. The older engines are
+described [further down](#the-older-engines). [decisions.md](decisions.md) says why it is
+built this way.
 
-## 1. Flatten the image (`simplify.py`)
+## 1. The sheet: decide what the drawing is
+
+A *sheet* is the picture as a few flat parts in a few colors. It is the ceiling: what is
+lost here cannot come back. A picture is taken for a drawing if a few colors cover most of
+it and most of it is flat; otherwise it is a photograph, or a scene if no subject is found.
+
+**A drawing** (`flat/sheet.py`). Dark lines are lifted off first. A line with one color on
+both sides, such as a mouth or a whisker, is kept as drawing. A thin line between two
+colors is taken out, since the colors already show that edge. The rest is split into parts
+by a watershed, and neighbors are merged by the color step across the border they share.
+
+**A photograph** (`flat/subject.py`, `flat/photo.py`, `flat/mirror.py`). The subject is
+found by a small network and its outline refined with GrabCut. If the subject is seen from
+the front, it is straightened and its two halves are averaged, which removes one-sided
+light. Texture is smoothed away while edges stay, contrast is raised at the size of a
+feature, and k-means picks the tones. The ground becomes one color that keeps its hue and
+moves in lightness until the subject's outline shows.
+
+**The budget** (`flat/budget.py`). Each part is given a rough price in shapes and a worth:
+its color step, its size, and how strongly it stands out as a small mark. The part with the
+least worth for its price is painted over until the rest fits. Parts marked by hand are
+never given up.
+
+## 2. The cover: place the shapes
+
+**Scoring** (`flat/outline.py`). Layers are opaque and take their color from the sheet. The
+cost of an emblem is the weighted area that ends up in the wrong color, plus a charge for
+visible edges where the sheet has none, plus a price for every layer. For a single shape
+the change in cost is a sum along its outline, looked up in running totals over each row,
+so it costs the same for a large shape as for a small one.
+
+**Search** (`flat/search.py`, `flat/compose.py`). Many chains of simulated annealing run
+side by side. A step moves, resizes, turns or swaps a shape, recolors it, or removes it and
+builds a new one where the picture is wrong. After each round the weaker half starts over
+from the stronger. The work is done on a small copy of the sheet and finished on a larger
+one. Mirrored parts are one decision that costs two layers. The budget is counted in steps,
+not seconds, so the same seed gives the same emblem.
+
+**Settling** (`flat/compose.py`, `flat/build.py`). Places and sizes are rounded to a tenth
+of a grid cell and turns to a degree, each checked again as it is rounded. Layers that
+nobody can see are dropped.
+
+## 3. The guide
+
+`flat/guide.py` turns the rounded layers into steps: which shape and where it is in the
+list, or which earlier layer to copy; color, size, turn, flip; and where its center and
+its edges lie on the grid.
+
+## The older engines
+
+`--engine cpu` and `--engine torch` were the first version of this project. They look for the
+layers that differ least from a flattened copy of the picture, and the layers may be
+translucent (25, 50, 75 or 100% opaque). The steps below describe them.
+
+![Four pictures, and each one rebuilt by the CPU engine and by the torch engine](images/before-after.png)
+
+*Top: the example images. Middle: the CPU engine. Bottom: the torch engine, the better of two
+attempts.*
+
+### 1. Flatten the image (`simplify.py`)
 
 Thirty-two flat shapes cannot draw a gradient, so matching one wastes layers. The
 image is cropped square and reduced to a few solid regions, and the search matches
@@ -23,13 +83,13 @@ If DINOv2 is available, its attention map marks what matters. There, colors coun
 for more in the palette, small regions survive and outlines keep more points. The
 image is redrawn with four seeds and the version closest to the original is kept.
 
-## 2. Decide where to look (`focus.py`)
+### 2. Decide where to look (`focus.py`)
 
 Every pixel gets a weight: 1 on flat areas, up to 4.5 on edges. Spots given with
 `--focus` add a bump. If OpenCV finds a face, its eyes and mouth become spots, and
 the image is cropped closer if the face is small in the frame.
 
-## 3. Score a candidate (`layers.py`)
+### 3. Score a candidate (`layers.py`)
 
 For a candidate with mask *a* over canvas *c*, the result is *c*(1 − *a*) + *a* ×
 color. The weighted squared error against the target is quadratic in the color, so
@@ -37,7 +97,7 @@ the best color has a closed form. The search only explores shape, position, size
 angle, flip and opacity. The error has an extra term for luminance, because
 subjects are recognized by light and dark more than by hue.
 
-## 4. Build the stack
+### 4. Build the stack
 
 Layers are added from the bottom up in three phases: large shapes for the first 20%
 of the layers, small ones up to 75%, then any size, with translucency allowed for
@@ -66,7 +126,7 @@ adds:
 
 Every winner is scored again with the reference rasterizer before it is accepted.
 
-## 5. Differentiable rasterizer (`raster.py`)
+### 5. Differentiable rasterizer (`raster.py`)
 
 Each shape is stored once as a signed-distance texture. Rendering a batch of
 candidates is one `affine_grid` and one `grid_sample`. The edge is drawn after
@@ -77,7 +137,7 @@ the stored distance gradient and the shape's transform. The width can start at 2
 pixels and shrink to 0.35. While it is wide, a shape a few pixels from an edge still
 feels a pull toward it.
 
-## 6. Polish the whole stack (`polish.py`, `cpu_search.py`)
+### 6. Polish the whole stack (`polish.py`, `cpu_search.py`)
 
 1. Adam moves, scales, rotates and recolors all layers together. The loss is weighted
    color and luminance error, edge mismatch, two blurred copies of the color error
@@ -90,7 +150,7 @@ feels a pull toward it.
 
 The CPU engine goes straight to step 4, with four sweeps, and then solves the colors.
 
-## 7. Choose between attempts (`pipeline.py`)
+### 7. Choose between attempts (`pipeline.py`)
 
 Results vary between seeds, so `--best-of N` builds several. With models, DINOv2 and
 CLIP each rank the attempts by distance to the original image, and the best total
@@ -102,7 +162,14 @@ the scores are not always right about which one looks best.
 
 ## Prior work
 
-The greedy build follows the same idea as
+The flat engine stands on [GrabCut](https://doi.org/10.1145/1015706.1015720),
+[U²-Net](https://arxiv.org/abs/2005.09007), [rolling guidance
+filtering](https://doi.org/10.1007/978-3-319-10578-9_53) and simulated annealing. Pricing
+every layer, so that a shape has to earn its place, comes from minimum description length,
+used [to segment pictures](https://people.csail.mit.edu/hmobahi/pubs/segmentation_ijcv2011.pdf)
+by counting the cost of regions and their borders.
+
+In the older engines, the greedy build follows the same idea as
 [Primitive](https://github.com/fogleman/primitive). Optimizing vector shapes by
 gradient through a soft rasterizer comes from
 [diffvg](https://people.csail.mit.edu/tzumao/diffvg/) and layer-wise refinement from
