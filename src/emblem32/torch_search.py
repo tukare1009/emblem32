@@ -136,8 +136,9 @@ class Scorer:
 class _Sampler:
     """Random candidates, as parameter tensors, from one seeded generator."""
 
-    def __init__(self, device: torch.device, seed: int) -> None:
+    def __init__(self, device: torch.device, seed: int, shapes: list[str]) -> None:
         self.device = device
+        self.allowed = torch.tensor([SHAPE_IDS.index(s) for s in shapes], device=device)
         self.generator = torch.Generator(device=device)
         self.generator.manual_seed(seed)
 
@@ -150,12 +151,15 @@ class _Sampler:
     def _integers(self, high: int, n: int) -> Tensor:
         return torch.randint(high, (n,), generator=self.generator, device=self.device)
 
+    def _shapes(self, n: int) -> Tensor:
+        return self.allowed[self._integers(len(self.allowed), n)].float()
+
     def random(self, n: int, t: float, error_map: Tensor, res: int) -> Tensor:
         """Candidates sized for the build phase at `t`, mostly placed where error remains."""
         phase = phase_at(t)
         lo, hi = {"structure": (0.20, 0.85), "feature": (0.02, 0.25), "polish": (0.02, 0.45)}[phase]
         p = torch.empty((n, 8), device=self.device)
-        p[:, SHAPE] = self._integers(len(SHAPE_IDS), n).float()
+        p[:, SHAPE] = self._shapes(n)
         chance = error_map.clamp_min(0) ** 1.5
         chance = chance / chance.sum().clamp_min(1e-9)
         guided = int(n * 0.75)
@@ -182,7 +186,7 @@ class _Sampler:
         rows = []
         for fit in fits:
             p = torch.empty((per_fit, 8), device=self.device)
-            p[:, SHAPE] = self._integers(len(SHAPE_IDS), per_fit).float()
+            p[:, SHAPE] = self._shapes(per_fit)
             p[:, CX] = fit.cx + self._normal(per_fit, 0.02)
             p[:, CY] = fit.cy + self._normal(per_fit, 0.02)
             p[:, SX] = (fit.sx * self._normal(per_fit, 0.35).exp()).clamp(0.015, 0.9)
@@ -200,7 +204,7 @@ class _Sampler:
         n = p.shape[0]
         roll = self._uniform(n)
         swap = roll < 0.05
-        p[swap, SHAPE] = self._integers(len(SHAPE_IDS), int(swap.sum())).float()
+        p[swap, SHAPE] = self._shapes(int(swap.sum()))
         flip = (roll >= 0.05) & (roll < 0.11)
         p[flip, FLIP] = 1.0 - p[flip, FLIP]
         move = ~(swap | flip)
@@ -239,7 +243,7 @@ class _Build:
         self.res = config.res
         self.progress = progress
         self.perceptual = perceptual
-        self.sampler = _Sampler(device, config.seed)
+        self.sampler = _Sampler(device, config.seed, config.shapes)
         self.textures = build_textures(device)
         self.target, self.weight = target, weight
         self.soft = blur_target(target, self.res / 40)
