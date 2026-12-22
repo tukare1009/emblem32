@@ -24,6 +24,8 @@ What was decided, why, and what was tried and dropped. Newest thinking wins; an 
 4. For a subject seen from the front, average the two halves before choosing tones. It removes one-sided light. A lopsided subject is left alone, and the choice can be made by hand (`--halves`).
 5. Keep the ground's hue and move its lightness until the outline shows.
 
+**Small parts that hang on by a narrow neck go with the subject** if their color is nowhere in the ground: a pear's stem and leaf, which the network misses. What runs along the outline is left out, or fur gets a fringe. A blind judge had preferred the old engine's pear for exactly this; it was the one picture of 26.
+
 **Large parts count for more when parts are dropped.** With every part weighed by detail alone, a wolf lost its white cheeks and kept specks.
 
 **The borders of large parts are rounded off** away from features, because a photograph's borders are ragged and shapes cannot follow them.

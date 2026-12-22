@@ -430,6 +430,21 @@ def test_the_subject_finder_is_used_when_it_is_there(monkeypatch: pytest.MonkeyP
     assert mask[256, 256] and not mask[20, 20]
 
 
+def test_a_stem_and_a_leaf_belong_to_the_fruit() -> None:
+    """The network misses them. They hang on by a narrow neck, which a fringe does not."""
+    image = Image.new("RGB", (320, 320), "#5a6a7c")
+    draw = ImageDraw.Draw(image)
+    draw.ellipse((90, 120, 230, 280), fill="#c8c040")
+    draw.line((160, 122, 168, 96), fill="#402818", width=6)
+    draw.polygon([(166, 98), (196, 76), (236, 84), (204, 106)], fill="#4a8030")
+    draw.rectangle((20, 20, 60, 50), fill="#c03030")  # near nothing
+    fringe = np.zeros((320, 320), np.uint8)
+    cv2.ellipse(fringe, (160, 200), (66, 76), 0, 0, 360, 1, -1)  # the fruit, cut a little small
+    found = subject._attached(np.asarray(image), fringe, np.zeros((320, 320)))
+    assert found[90, 200] and found[108, 164]
+    assert not found[35, 40] and not found[200, 92]
+
+
 def test_a_download_is_checked_before_it_is_kept(tmp_path: Path) -> None:
     import hashlib
 

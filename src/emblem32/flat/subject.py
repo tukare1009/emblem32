@@ -66,6 +66,37 @@ def _main_parts(mask: Arr, share: float) -> Arr:
     return np.isin(part, keep).astype(np.uint8)
 
 
+def _attached(image: Arr, mask: Arr, sure: Arr) -> Arr:
+    """Small parts that touch the subject and look like nothing in the ground: a stem, a leaf."""
+    size = mask.shape[0]
+    near = cv2.dilate(mask, ellipse(size // 3 | 1)) > 0
+    far = cv2.dilate(mask, ellipse(9)) == 0
+    if mask.sum() < 50 or far.sum() < 500:
+        return np.zeros_like(mask)
+    lab = cv2.bilateralFilter(image, 7, 30, 5)
+    lab = oklab(lab).astype(np.float32) * np.array([1, 2, 2], np.float32)
+    cv2.setRNGSeed(1)
+    _, which, centers = cv2.kmeans(  # type: ignore[call-overload]
+        lab[far], 8, None, (3, 30, 1e-4), 3, cv2.KMEANS_PP_CENTERS
+    )
+    common = np.bincount(which.ravel(), minlength=8) > 0.03 * far.sum()
+    gap = np.sqrt(((lab[:, :, None] - centers[None, None, common]) ** 2).sum(-1)).min(-1)
+    odd = ((gap > 0.10) | (sure > 0.5)) & near & (mask == 0)
+    # What runs along the outline is only its fringe, so look past that. There, a part that
+    # belongs to the subject hangs on by a narrow neck.
+    rim = cv2.dilate(mask, ellipse(9)) > 0
+    n, part, stats, _ = cv2.connectedComponentsWithStats((odd & ~rim).astype(np.uint8))
+    neck = np.bincount(part[cv2.dilate(mask, ellipse(13)) > 0], minlength=n)
+    out = np.zeros_like(mask)
+    for i in range(1, n):
+        x, y, w, h, area = stats[i]
+        inside = x > 0 and y > 0 and x + w < size and y + h < size
+        if 0 < neck[i] < 3 * area**0.5 and inside and 0.015 < area / mask.sum() < 0.12:
+            out[part == i] = 1
+    out |= (cv2.dilate(out, ellipse(11)) > 0) & odd & rim
+    return out
+
+
 def _full_size(mask: Arr, image: Arr) -> Arr:
     size = (image.shape[1], image.shape[0])
     big = cv2.resize(mask.astype(np.float32), size, interpolation=cv2.INTER_CUBIC)
@@ -110,7 +141,8 @@ def by_network(image: Arr, path: Path) -> Arr:
             mask = cut
     mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
     mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
-    return _full_size(_main_parts(mask, 0.06), image)
+    mask = _main_parts(mask, 0.06)
+    return _full_size(mask | _attached(small, mask, sure), image)
 
 
 def by_color(image: Arr, box: Box | None = None) -> tuple[Arr, float]:
