@@ -1,0 +1,41 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ["3.12", "3.13"]
+    env:
+      UV_PYTHON: ${{ matrix.python }}
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+      - run: uv sync --locked --all-extras
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run mypy
+      - run: uv run pytest --cov --cov-report=term-missing:skip-covered --cov-fail-under=90
+      - name: The built wheel works on its own, without PyTorch
+        shell: bash
+        run: |
+          uv build --wheel --out-dir built
+          uv venv clean
+          uv pip install --python clean built/*.whl
+          cd built
+          uv run --no-project --python ../clean python -m emblem32 ../examples/images/fox.png -o out --res 64 --layers 6 --candidates 100 --refine-passes 0
+          test -s out/template.txt && test -s out/guide.png
