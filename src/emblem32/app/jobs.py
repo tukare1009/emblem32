@@ -72,6 +72,8 @@ class _Draft:
     result: Future[Seen] = field(default_factory=Future)
 
     def run(self) -> None:
+        if not self.result.set_running_or_notify_cancel():
+            return  # nobody is waiting any more
         try:
             self.result.set_result(look_at(self.picture, self.settings))
         except Exception as error:  # it belongs to whoever is waiting
@@ -84,24 +86,31 @@ class Builder:
         self.jobs: dict[str, Job] = {}
         self._waiting: queue.Queue[Job | _Draft] = queue.Queue()
         self.warm = threading.Event()
+        self._order = threading.Lock()  # so that no draft can slip in behind a build
         threading.Thread(target=self._work, daemon=True, name="emblem32-builder").start()
 
     def add(self, job: Job) -> Job:
-        for old in [j for j in self.jobs.values() if j.over][:-20]:
-            del self.jobs[old.id]
-        self.jobs[job.id] = job
         if not self.warm.is_set():
             job.tell(state="warming")
-        self._waiting.put(job)
+        with self._order:
+            for old in [j for j in self.jobs.values() if j.over][:-20]:
+                del self.jobs[old.id]
+            self.jobs[job.id] = job
+            self._waiting.put(job)
         return job
 
     def look(self, picture: Image.Image, settings: Settings, patience: float = 90.0) -> Seen:
         """What a build would aim for. The engine does one thing at a time, so not during one."""
-        if any(not j.over for j in list(self.jobs.values())):
-            raise Busy
         draft = _Draft(picture, settings)
-        self._waiting.put(draft)
-        return draft.result.result(patience)
+        with self._order:
+            if any(not j.over for j in self.jobs.values()):
+                raise Busy
+            self._waiting.put(draft)
+        try:
+            return draft.result.result(patience)
+        except TimeoutError:
+            draft.result.cancel()
+            raise Busy from None
 
     def _work(self) -> None:
         with suppress(Exception):  # whatever is wrong, a build will say so where it can be read

@@ -271,7 +271,7 @@ class App:
         picture = cropped(self.store.picture(key), asked.get("crop") or {})
         try:
             seen = self.builder.look(picture, settings)
-        except (Busy, TimeoutError):
+        except Busy:
             return {"busy": True}
         except ValueError as error:
             words = str(error)

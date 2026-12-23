@@ -20,6 +20,7 @@ from emblem32 import app as package
 from emblem32 import cli
 from emblem32.app import jobs, server
 from emblem32.app.store import BadRequest, Store, read_picture
+from emblem32.flat import Settings
 from emblem32.kinds import KINDS
 from emblem32.simplify import square, within_reason
 
@@ -204,6 +205,30 @@ def test_a_draft_shows_what_a_build_would_aim_for(
     assert client.json("POST", f"/api/emblems/{key}/look", {}) == {"busy": True}
     go.set()
     assert b'"Enough."' in client.ask("GET", f"/api/jobs/{job}")[2]
+
+
+def test_a_draft_nobody_waits_for_is_not_drawn(
+    tmp_path: Path, scene: Image.Image, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    begun, go, drawn = threading.Event(), threading.Event(), []
+
+    def slow(picture: Image.Image, settings: Settings) -> None:
+        drawn.append(settings.layers)
+        begun.set()
+        go.wait(20)
+
+    monkeypatch.setattr(jobs, "warm_up", lambda: None)
+    monkeypatch.setattr(jobs, "look_at", slow)
+    builder = jobs.Builder(Store(tmp_path))
+    first = threading.Thread(target=builder.look, args=(scene, Settings(layers=8)))
+    first.start()
+    assert begun.wait(20)
+    with pytest.raises(jobs.Busy):
+        builder.look(scene, Settings(layers=9), patience=0.01)
+    go.set()
+    first.join(20)
+    builder.look(scene, Settings(layers=10))
+    assert drawn == [8, 10]
 
 
 def test_a_build_can_be_stopped(

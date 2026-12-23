@@ -17,6 +17,7 @@ const app = {
   build: null, // news of the build under way
   edit: null, // changed layers not saved yet
   live: null, // layers in the middle of a change: a drag, a color being picked, a poster looked at
+  drop: null, // calls off the drag that is under way
   look: null, // what the engine sees in the picture as it is framed now
   undo: [],
   compare: "none", // or "picture", or a version number
@@ -50,8 +51,9 @@ function go(screen, id = app.entry?.id) {
 }
 
 const arrive = attempt(async () => {
+  app.drop?.();
   // Leaving keeps the change, as a version of its own. If that fails, stay with it.
-  if (!(await saveEdit())) return history.replaceState(null, "", `#/${app.entry.id}/emblem`);
+  if (!(await saveAll())) return history.replaceState(null, "", `#/${app.entry.id}/emblem`);
   const [, id, screen] = location.hash.split("/");
   if (!id) {
     app.entry = app.build = app.edit = null;
@@ -72,6 +74,7 @@ const arrive = attempt(async () => {
   app.live = app.peek = null;
   title();
   await crossfade(draw);
+  if (app.screen === "guide") perform();
   $("#main").focus({ preventScroll: true });
   if (narrow()) scrollTo(0, 0);
 });
@@ -114,7 +117,7 @@ const wish = () => ({
 });
 
 const start = attempt(async (effort) => {
-  if (!(await saveEdit())) return;
+  if (!(await saveAll())) return;
   const { job } = await ask("POST", `/api/emblems/${app.entry.id}/build`, { ...wish(), effort });
   Object.assign(app, { edit: null, undo: [], held: 0, compare: "none" });
   follow(job);
@@ -208,7 +211,22 @@ addEventListener("paste", (e) => take(e.clipboardData.files[0]));
 
 const LEFT = { picture: "emblems", emblem: "versions", guide: "colors" };
 
+// Drawing everything anew takes away what is under the pointer, so it waits until that is let go.
+let pressed = false, due = false;
+addEventListener("pointerdown", () => (pressed = true), true);
+const released = () => setTimeout(() => { // after the click that comes of it
+  pressed = false;
+  if (due) draw();
+});
+addEventListener("pointerup", released, true);
+addEventListener("pointercancel", released, true);
+addEventListener("pointermove", (e) => pressed && !e.buttons && released(), true); // it was let go outside the window
+const drawSoon = () => (pressed ? (due = true) : setTimeout(draw)); // Tab leaves a field after it reports its change
+
 function draw() {
+  if (app.drop) return (due = true);
+  due = false;
+  app.live = null;
   const place = app.screen === "guide" ? "guiding" : app.entry ? app.screen : "home";
   const kept = document.body.className === place ? [".table", ".panel", ".side"].map((c) => [c, $(c)?.scrollTop]) : [];
   document.body.className = place;
@@ -350,7 +368,8 @@ const degrees = (turn, step = 1) => (Math.round((turn * 180) / Math.PI / step) *
 
 function takeUp(e, side) {
   if (e.button || !e.isPrimary) return;
-  const stage = $("#stage"), n = app.held, v = settled()[n - 1], start = toTable(e, side), size = table(side).size;
+  const stage = $("#stage"), n = app.held, start = toTable(e, side), size = table(side).size;
+  let v = settled()[n - 1];
   const box = stage.getBoundingClientRect(), near = (g) => Math.hypot(e.clientX - box.left - g.at[0], e.clientY - box.top - g.at[1]);
   const grip = v && grips(side, v).filter((g) => near(g) < (mouse(e) ? 12 : 24)).sort((a, b) => near(a) - near(b))[0];
   const under = topAt(e, side), does = grip?.does ?? (v && under === n && grips(side, v).length ? "move" : null);
@@ -358,7 +377,9 @@ function takeUp(e, side) {
   hint(0);
   stage.setPointerCapture(e.pointerId);
   stage.onpointermove = (now) => {
+    if (now.pointerId !== e.pointerId) return;
     const [x, y] = toTable(now, side);
+    if (!moved) v = settled()[n - 1]; // a number that was being typed counts from when its field is left
     moved ||= Math.hypot(x - start[0], y - start[1]) * size > 4;
     if (!moved || !does) return;
     const next = { ...v };
@@ -373,17 +394,15 @@ function takeUp(e, side) {
     }
     preview(settled().map((w, i) => (i === n - 1 ? next : w)));
   };
-  const end = (how) => {
-    stage.onpointerup = stage.onpointercancel = null;
-    const live = app.live;
-    app.live = null;
-    if (how === "up" && moved && does) return live ? change(live) : drawStage();
-    if (how === "up" && !moved && !grip) return hold(under <= 1 || under === n ? 0 : under);
-    drawStage();
-    drawStrip();
+  const end = (up) => {
+    stage.onpointermove = stage.onpointerup = stage.onpointercancel = app.drop = null;
+    if (up && moved && does && app.live) return change(app.live);
+    if (up && !moved && !grip) return hold(under <= 1 || under === n ? 0 : under);
+    draw();
   };
-  stage.onpointerup = () => end("up");
-  stage.onpointercancel = () => end("cancel");
+  app.drop = () => end(false);
+  stage.onpointerup = (now) => now.pointerId === e.pointerId && end(true);
+  stage.onpointercancel = (now) => now.pointerId === e.pointerId && end(false);
 }
 
 /** Show layers as they would be, without keeping them. */
@@ -402,21 +421,22 @@ const tenth = (v) => (Math.round(v * 10) / 10 + 0).toFixed(1);
 const PLACES = [
   ["right", 0.1, (v) => tenth((v.cx - 0.5) * 10), (x) => ({ cx: 0.5 + clamp(x, -7, 7) / 10 })],
   ["up", 0.1, (v) => tenth((0.5 - v.cy) * 10), (y) => ({ cy: 0.5 - clamp(y, -7, 7) / 10 })],
-  ["turn", 1, (v) => String(Math.round((((v.theta * 180) / Math.PI + 540) % 360) - 180)), (d) => ({ theta: (d * Math.PI) / 180 })],
+  ["turn", 1, (v) => String(Math.round((((v.theta * 180) / Math.PI + 540) % 360) - 180)), (d) => ({ theta: ((d % 360) * Math.PI) / 180 })],
   ["wide", 0.2, (v) => tenth(v.sx * 20), (w) => ({ sx: clamp(w, 0.2, 16) / 20 })],
   ["high", 0.2, (v) => tenth(v.sy * 20), (t) => ({ sy: clamp(t, 0.2, 16) / 20 })],
 ];
-const alter = (what) => change(settled().map((v, i) => (i === app.held - 1 ? { ...v, ...what } : v)));
+const altered = (what) => settled().map((v, i) => (i === app.held - 1 ? { ...v, ...what } : v));
 const nudge = (dx, dy) => {
-  const v = settled()[app.held - 1];
-  alter({ cx: Math.round((v.cx + dx / 100) * 100) / 100, cy: Math.round((v.cy + dy / 100) * 100) / 100 });
+  const v = settled()[app.held - 1], by = (at, d) => clamp(Math.round(at * 100 + d) / 100, -0.2, 1.2);
+  change(altered({ cx: by(v.cx, dx), cy: by(v.cy, dy) }));
 };
 const places = (v) => h("div", { class: "places" }, PLACES.map(([name, step, get, set]) => h("label", {}, h("span", {}, name),
   h("input", { type: "number", class: "num", id: `at-${name}`, step, value: get(v), onchange: (e) => {
     const x = Number(e.target.value);
     if (e.target.value === "" || !Number.isFinite(x)) return (e.target.value = get(v));
-    setTimeout(() => alter(set(x))); // Tab leaves the field after it reports its change
-  } }))), h("button", { class: "act", id: "at-flip", "aria-pressed": String(v.flip), onclick: () => alter({ flip: !v.flip }) }, "flip"));
+    keep(altered(set(x)));
+    drawSoon();
+  } }))), h("button", { class: "act", id: "at-flip", "aria-pressed": String(v.flip), onclick: () => change(altered({ flip: !v.flip })) }, "flip"));
 
 const emptySquare = (side) => h("button", { class: "empty", id: "choose", style: square(side), onclick: choose },
   h("strong", {}, "Choose a picture"), h("span", { class: "soft" }, "or drop one here, or paste it"));
@@ -453,7 +473,7 @@ function drawStrip() {
   const before = $(".strip")?.scrollLeft ?? 0, focused = document.activeElement?.id;
   const row = h("div", { class: "strip" }, slots), current = row.querySelector("[aria-current]");
   strip.replaceChildren(row);
-  row.scrollLeft = current ? current.offsetLeft - row.clientWidth / 2 + 20 : before;
+  row.scrollLeft = current && !app.carried ? current.offsetLeft - row.clientWidth / 2 + 20 : before;
   if (focused?.startsWith("slot-")) document.getElementById(focused)?.focus({ preventScroll: true });
 }
 
@@ -461,15 +481,18 @@ const touch = (e) => e.pointerType === "touch";
 
 /** Carry a layer along the strip to another place in the stack; the table follows. */
 function carry(e, n) {
-  const from = e.clientX, all = settled(), before = app.held;
+  const from = e.clientX, before = app.held;
   let to = n;
   app.carried = false;
   const move = (now) => {
-    if (!app.carried && Math.abs(now.clientX - from) < 8) return;
+    if (now.pointerId !== e.pointerId || (!app.carried && Math.abs(now.clientX - from) < 8)) return;
     if (!app.carried) hint(0);
     app.carried = true;
-    const row = $(".strip"), box = row.getBoundingClientRect(), one = $("#slot-1"), wide = one.offsetWidth + 2;
-    const place = clamp(Math.floor((now.clientX - box.left + row.scrollLeft - one.offsetLeft) / wide) + 1, 1, all.length);
+    const all = settled(), row = $(".strip"), box = row.getBoundingClientRect();
+    if (now.clientX < box.left + 24) row.scrollLeft -= 16;
+    if (now.clientX > box.right - 24) row.scrollLeft += 16;
+    const one = $("#slot-1").getBoundingClientRect(), two = $("#slot-2").getBoundingClientRect();
+    const place = clamp(Math.floor((now.clientX - one.left) / (two.left - one.left)) + 1, 1, all.length);
     if (place === to && app.live) return;
     to = place;
     const next = [...all], [v] = next.splice(n - 1, 1);
@@ -479,18 +502,19 @@ function carry(e, n) {
     drawStage();
     drawStrip();
   };
-  const end = (how) => {
+  const end = (now) => {
+    if (now && now.pointerId !== e.pointerId) return;
     removeEventListener("pointermove", move);
     removeEventListener("pointerup", end);
     removeEventListener("pointercancel", end);
+    app.drop = null;
     if (!app.carried) return;
-    const live = app.live;
-    app.live = null;
-    setTimeout(() => (app.carried = false)); // after the click that ends it
-    if (how.type === "pointerup" && to !== n) return change(live);
     app.held = before;
-    draw();
+    if (now?.type === "pointerup" && to !== n) change(app.live, to);
+    else draw();
+    setTimeout(() => (app.carried = false)); // after the click that ends it
   };
+  app.drop = end;
   addEventListener("pointermove", move);
   addEventListener("pointerup", end);
   addEventListener("pointercancel", end);
@@ -544,6 +568,8 @@ const fetchFinder = attempt(async (e) => {
   e.target.textContent = "fetching";
   try {
     await ask("POST", "/api/finder", {});
+    drafts = new Map(); // they were made without it
+    app.look = null;
     say("The finder is ready.");
   } finally {
     await refresh();
@@ -569,12 +595,13 @@ function slider(label, key, low, high, step, show) {
     app.asked[key] = Number(input.value);
     out.textContent = show(app.asked[key]);
     input.setAttribute("aria-valuetext", out.textContent);
+    see();
   };
   return h("div", { class: "row" }, h("label", { for: `set-${key}` }, label), input, out);
 }
 
 const TOOLS = {
-  crop: "Drag to move, scroll or pinch to zoom. The square is the whole emblem.",
+  crop: "Drag to move, scroll or pinch to zoom, tap to put the handle there. The square is the whole emblem.",
   mark: "Tap what must be kept: an eye, a badge, a stripe. Tap a mark again to remove it.",
   subject: "Only needed when the wrong thing was cut out. Drag a box around the subject, or tap two of its corners.",
 };
@@ -633,7 +660,7 @@ const cropButtons = () => h("div", { class: "acts tight" }, [
 
 // The draft: what the engine sees, and what it would aim for, kept in step with the settings
 
-const drafts = new Map(); // by what they were made from, so going back is immediate
+let drafts = new Map(); // by what they were made from, so going back is immediate
 let soon, looking = false;
 
 const wishKey = () => JSON.stringify([app.entry.id, wish()]);
@@ -648,18 +675,15 @@ function see(wait = 160) {
 
 async function seeNow() {
   if (looking || app.screen !== "picture" || !app.entry) return;
-  const key = wishKey(), { id } = app.entry;
+  const key = wishKey(), { id } = app.entry, known = drafts;
   looking = true;
-  let got = null;
-  try {
-    got = await ask("POST", `/api/emblems/${id}/look`, wish());
-  } catch { /* the draft is a help, not a need; a build says what is wrong */ }
+  const got = await ask("POST", `/api/emblems/${id}/look`, wish()).catch((error) => (error.away ? { busy: true } : { wrong: error.message }));
   looking = false;
-  if (got && !got.busy) {
-    drafts.set(key, { ...got, key });
-    if (drafts.size > 60) drafts.delete(drafts.keys().next().value);
+  if (!got.busy) {
+    known.set(key, { ...got, key });
+    if (known.size > 60) known.delete(known.keys().next().value);
   }
-  if (app.screen === "picture" && app.entry) see(got && !got.busy ? 0 : 3000);
+  if (app.screen === "picture" && app.entry) see(got.busy ? 3000 : 0);
 }
 
 /** Bring the draft and what was found up to date, without touching anything else on the screen. */
@@ -777,10 +801,11 @@ function pictureStage(stage, side) {
   };
 
   const down = new Map();
-  let from = [0, 0];
+  let from = [0, 0], tap = false;
   frame.onpointerdown = (e) => {
     if (e.button || e.target.closest("button")) return;
     from = where(e);
+    tap = !down.size;
     down.set(e.pointerId, from);
     frame.setPointerCapture(e.pointerId);
   };
@@ -788,6 +813,8 @@ function pictureStage(stage, side) {
     const before = down.get(e.pointerId);
     if (!before) return;
     const now = where(e);
+    if (tap && Math.hypot(now[0] - from[0], now[1] - from[1]) * size < 4) return;
+    tap = false;
     if (tool === "crop") {
       const other = [...down].find(([id]) => id !== e.pointerId)?.[1];
       const gap = (p) => Math.max(0.02, Math.hypot(p[0] - other[0], p[1] - other[1]));
@@ -801,6 +828,7 @@ function pictureStage(stage, side) {
     if (!down.delete(e.pointerId) || e.type !== "pointerup") return;
     const at = where(e);
     if (tool === "mark") return addMark(...at);
+    if (tool === "crop" && tap) peel.to(e);
     if (tool !== "subject") return;
     const tapped = Math.hypot(at[0] - from[0], at[1] - from[1]) <= 0.02;
     if (tapped && !app.corner) {
@@ -873,7 +901,7 @@ function splitter(side, key, label, showing) {
     showing(app[key]);
   };
   handle.to = (e) => handle.set((e.clientX - $("#stage").getBoundingClientRect().left - m) / size);
-  handle.onpointerdown = (e) => handle.setPointerCapture(e.pointerId);
+  handle.onpointerdown = (e) => e.isPrimary && handle.setPointerCapture(e.pointerId);
   handle.onpointermove = (e) => handle.hasPointerCapture(e.pointerId) && handle.to(e);
   handle.onkeydown = (e) => {
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
@@ -904,43 +932,61 @@ const colorsOf = (layers) => [...new Set(layers.map(keyOf))].map((key, i) => ({
   key, name: String.fromCharCode(65 + i), color: key.split(",").map(Number),
 }));
 
-function change(layers) {
-  app.undo.push(app.edit);
+function keep(layers, held = app.held) {
+  app.undo.push({ edit: app.edit, held: app.held });
   app.edit = layers;
-  app.live = null;
-  app.held = Math.min(app.held, layers.length);
+  app.held = Math.min(held, layers.length);
+}
+
+function change(layers, held) {
+  keep(layers, held);
   draw();
 }
 
 function undo() {
   if (!app.undo.length) return;
-  app.edit = app.undo.pop();
-  app.live = null;
-  app.held = Math.min(app.held, layersNow().length);
+  Object.assign(app, app.undo.pop());
   draw();
 }
 
 const removeHeld = () => change(settled().filter((_, i) => i !== app.held - 1));
 
 function moveHeld(by) {
-  const next = [...settled()], [v] = next.splice(app.held - 1, 1);
-  app.held += by;
-  next.splice(app.held - 1, 0, v);
-  change(next);
+  const next = [...settled()], [v] = next.splice(app.held - 1, 1), to = app.held + by;
+  next.splice(to - 1, 0, v);
+  change(next, to);
 }
 
 /** Save the changes, if there are any, as a version of their own. False if that failed. */
-async function saveEdit() {
-  if (!app.edit) return true;
+let saving = null;
+const saveEdit = () => (saving ??= save().finally(() => (saving = null)));
+
+/** The same, with whatever is changed while that is on its way. */
+async function saveAll() {
+  while (app.edit) if (!(await saveEdit())) return false;
+  return true;
+}
+
+async function save() {
+  const { edit: sent, entry } = app;
+  if (!sent) return true;
   let saved;
   try {
-    saved = await ask("POST", `/api/emblems/${app.entry.id}/${app.number}`, { layers: app.edit, palette: posterOf(app.edit) });
+    saved = await ask("POST", `/api/emblems/${entry.id}/${app.number}`, { layers: sent, palette: posterOf(sent) });
   } catch (error) {
     say(`Not saved. ${error.message}`);
     return false;
   }
-  app.entry.versions.push(saved);
-  Object.assign(app, { number: saved.number, edit: null, undo: [] });
+  entry.versions.push(saved);
+  if (app.edit === sent) Object.assign(app, { edit: null, undo: [] });
+  else {
+    // Changed again in the meantime: that is now a change of the version just saved.
+    const at = app.undo.findIndex((u) => u.edit === sent);
+    app.edit = settled();
+    app.undo = at < 0 ? [{ edit: null, held: app.held }] : app.undo.slice(at);
+    app.undo[0].edit = null;
+  }
+  app.number = saved.number;
   if (isArt()) app.asked.palette = saved.asked.palette;
   say(`Saved as version ${saved.number}.`);
   draw();
@@ -948,7 +994,7 @@ async function saveEdit() {
 }
 
 async function show(number) {
-  if (!(await saveEdit())) return;
+  if (!(await saveAll())) return;
   Object.assign(app, { number, edit: null, undo: [], held: 0 });
   if (app.compare === number) app.compare = "none";
   draw();
@@ -957,9 +1003,11 @@ async function show(number) {
 const tintHead = (name) => h("div", { class: "tint head" }, h("h2", {}, name), h("div", { class: "rgb" }, ["red", "green", "blue"].map((c) => h("span", {}, c))));
 
 function tint({ key, name, color }) {
-  // Tab leaves the field after it reports its change, so wait until the focus has moved on.
   const inColor = (next) => settled().map((v) => (keyOf(v) === key ? { ...v, color: next } : v));
-  const recolor = (next) => setTimeout(() => change(inColor(next)));
+  const recolor = (next) => {
+    keep(inColor(next));
+    drawSoon();
+  };
   return h("div", { class: "tint" }, h("b", { class: "mono" }, name),
     h("input", { type: "color", id: `tint-${name}`, "aria-label": `color ${name}`, value: hex(color),
       oninput: (e) => preview(inColor(parts(e.target.value))),
@@ -1270,6 +1318,7 @@ const PRESS = {
 
 addEventListener("keydown", (e) => {
   if (sheet.open || e.altKey || e.defaultPrevented) return;
+  if (app.drop) return e.key === "Escape" && app.drop();
   const typing = e.target.matches("input"), arrow = e.key.startsWith("Arrow");
   if (typing && (arrow || e.target.type !== "range")) return;
   if ((e.ctrlKey || e.metaKey) && e.key === "z") {
