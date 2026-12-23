@@ -210,7 +210,9 @@ def make_sheet(image: Arr, settings: Settings) -> tuple[Sheet, str]:
         sheet = replace(fit_budget(sheet, budget, focus), focus=focus)
     sheet = center(sheet)
     if kind == "drawing" and settings.detail >= _BOLD:
-        sheet = with_dots(sheet, settings.layers, new_colors=not settings.colors)
+        sheet = with_dots(
+            sheet, settings.layers, colors=settings.colors, match=settings.mirror is True
+        )
     return sheet, kind
 
 

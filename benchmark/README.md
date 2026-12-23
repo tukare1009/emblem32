@@ -96,9 +96,9 @@ changes; the others come out the same.
 | 17 | 13 to 4 (p = 0.049) | 12 to 5 (p = 0.14) | 7 of 7 right |
 
 Two thirds on both questions had been set as the bar beforehand. The pictures were not used
-while building the step. Setting layers aside also sends the search another way, so part of the
-difference, for better and worse, is not the details themselves. The tractor and the butterfly
-got worse. The verdicts are in `dots-*`; the pictures are not stored here.
+while building the step. Of the drawings on this page the cat, the owl and the rocket change; they were used. Setting layers aside also sends the search another way, so part of the
+difference, for better and worse, is not the details themselves. The tractor, the butterfly
+and the nesting doll lost both questions. The verdicts are in `dots-*`; the pictures are not stored here.
 
 What to keep in mind:
 

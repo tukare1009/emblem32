@@ -761,11 +761,13 @@ def test_a_faint_spot_and_a_long_one_are_not_details() -> None:
     assert not with_dots(night_plan(image), 32).marks
 
 
-def test_details_take_a_quarter_of_the_layers_at_most() -> None:
-    many = [(0.1 + 0.09 * i, 0.06 + 0.05 * (i % 4), 0.013) for i in range(10)]
-    plan = night_plan(night(*many))
-    assert len(with_dots(plan, 32).marks) == 8
-    assert len(with_dots(plan, 12).marks) == 3
+def test_the_most_visible_details_come_first_and_take_a_quarter_of_the_layers() -> None:
+    sizes = [0.012 + 0.0025 * i for i in range(10)]
+    plan = night_plan(night(*((0.07 + 0.09 * i, 0.05 + 0.025 * i, r) for i, r in enumerate(sizes))))
+    for layers, most in ((32, 8), (12, 3)):
+        marks = with_dots(plan, layers).marks
+        assert len(marks) == most
+        assert min(p[0] for _, p, _ in marks) > 0.07 + 0.09 * (10 - most) - 0.02
 
 
 def test_a_pair_comes_whole_or_not_at_all() -> None:
@@ -774,12 +776,45 @@ def test_a_pair_comes_whole_or_not_at_all() -> None:
     assert not with_dots(plan, 4).marks
 
 
-def test_a_fixed_number_of_colors_is_kept() -> None:
-    plan = night_plan(night((0.2, 0.2, 0.015), color="#e03030"))
-    assert not with_dots(plan, 32, new_colors=False).marks
-    near = night_plan(night((0.2, 0.2, 0.015), color="#d0cabc"))
-    sheet = with_dots(near, 32, new_colors=False)
-    assert len(sheet.marks) == 1 and len(sheet.palette) == 2
+def test_two_that_mirror_each_other_do_so_exactly() -> None:
+    for x in (0.302, 0.304, 0.306, 0.308):
+        plan = night_plan(night((x, 0.2, 0.015), (1 - x, 0.2, 0.015)))
+        a, b = (p for _, p, _ in with_dots(replace(plan, axis=0.5), 32).marks)
+        assert a[0] + b[0] == pytest.approx(1)
+        assert (a[1:4] == b[1:4]).all()
+
+
+def test_matching_halves_get_matching_details() -> None:
+    plan = replace(night_plan(night((0.3, 0.2, 0.015), (0.5, 0.1, 0.02))), axis=0.5)
+    assert [p[0] for _, p, _ in with_dots(plan, 32).marks] == [0.5, 0.3]
+    marks = with_dots(plan, 32, match=True).marks
+    assert sorted(round(p[0], 6) for _, p, _ in marks) == [0.3, 0.5, 0.7]
+
+
+def test_the_number_of_colors_is_kept() -> None:
+    red = night_plan(night((0.2, 0.2, 0.015), color="#e03030"))
+    assert not with_dots(red, 32, colors=2).marks
+    assert len(with_dots(red, 32, colors=3).palette) == 3
+    near = with_dots(night_plan(night((0.2, 0.2, 0.015), color="#d0cabc")), 32, colors=2)
+    assert len(near.marks) == 1 and len(near.palette) == 2
+    # The nearest of two colors is the sky itself, and there it would not be seen.
+    assert not with_dots(night_plan(night((0.2, 0.2, 0.015), color="#2a3a60")), 32, colors=2).marks
+
+
+def test_a_glint_lies_on_top_of_its_pupil() -> None:
+    image = night((0.2, 0.2, 0.03))
+    ImageDraw.Draw(image).ellipse([v * SIZE for v in (0.2, 0.18, 0.22, 0.2)], fill="#a01010")
+    sheet = with_dots(night_plan(image), 32)
+    assert len(sheet.marks) == 2
+    assert sheet.picture(SIZE)[round(0.19 * SIZE), round(0.21 * SIZE), 1] < 60
+
+
+def test_a_detail_beside_an_edge_the_plan_has_moved_is_found() -> None:
+    plan = night_plan(night((0.5, 0.39, 0.02), color="#5a2020"))
+    y, x = (np.mgrid[:SIZE, :SIZE] + 0.5) / SIZE
+    moved = plan.with_labels((np.hypot(x - 0.5, y - 0.6) < 0.228).astype(np.uint8))
+    found = [(p[0], p[1]) for _, p, _ in with_dots(moved, 32).marks]
+    assert len(found) == 1 and abs(found[0][1] - 0.39) < 0.011
 
 
 def test_the_emblem_has_the_details_unless_it_is_to_be_bold() -> None:

@@ -49,7 +49,8 @@ under 0.07% of the picture are cleaned away as noise, and stars and the glint in
 with them. So the source is searched once more for small solid discs that stand out from calm
 surroundings and are not in the sheet. Each becomes one circle on top, and its layer is set
 aside before the search. The most visible come first, at most eight and at most a quarter of
-the layers, and discs that match at the same height come together or not at all.
+the layers. Like discs at one height come together or not at all, so a long row of them is
+left out. Two that mirror each other are placed so exactly.
 
 ## 2. The cover: place the shapes
 

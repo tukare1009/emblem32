@@ -12,7 +12,7 @@ What was decided, why, and what was tried and dropped. Newest thinking wins; an 
 
 **Layers left over stay unused, for now.** A pear needs 12. Filling the rest with a gradient, nested steps of tone under one light, was built and judged blind against the plain emblems by a language model, and the plain ones were preferred 23 to 1. It was taken out again. A better use for them is still wanted.
 
-Three more were tried and left out. A lower price for a layer at the end of the search copied the ragged edge of the sheet and once merged a skull's teeth. More detail in the sheet changed nothing for 16 of 26 pictures. Drawing the sky and ground behind a subject was preferred for use but looked worse drawn, and after a simpler version only 3 of 41 new photographs had a background it could draw.
+Three more were tried and left out, in trials that are not stored here. A lower price for a layer at the end of the search copied the ragged edge of the sheet and once merged a skull's teeth. More detail in the sheet changed nothing for 16 of 26 pictures. Drawing the sky and ground behind a subject was preferred for use but looked worse drawn, and after a simpler version only 3 of 41 new photographs had a background it could draw.
 
 **Small details in drawn art get their layers first.** They are found in the sheet, before the search, so an emblem that would use all 32 layers has room for the glints in both eyes. Only discs, because a circle draws them exactly and noise is rarely round.
 
