@@ -1,0 +1,297 @@
+{
+ "pair_01": {
+  "picture": "iron-helmet",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_02": {
+  "picture": "cat",
+  "A": "slivers",
+  "B": "clean"
+ },
+ "pair_03": {
+  "picture": "iron-helmet",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_04": {
+  "picture": "lighthouse",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_05": {
+  "picture": "tiger-photo",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_06": {
+  "picture": "clay-horse",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_07": {
+  "picture": "stone-elephant",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_08": {
+  "picture": "lion-statuette",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_09": {
+  "picture": "pear",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_10": {
+  "picture": "owl",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_11": {
+  "picture": "windmill",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_12": {
+  "picture": "buffalo-mask",
+  "A": "clean",
+  "B": "slivers"
+ },
+ "pair_13": {
+  "picture": "noh-demon",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_14": {
+  "picture": "noh-mask",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_15": {
+  "picture": "wizard",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_16": {
+  "picture": "oni",
+  "A": "same",
+  "B": "same"
+ },
+ "pair_17": {
+  "picture": "teapot",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_18": {
+  "picture": "cat",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_19": {
+  "picture": "noh-demon",
+  "A": "same",
+  "B": "same"
+ },
+ "pair_20": {
+  "picture": "wizard",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_21": {
+  "picture": "oni",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_22": {
+  "picture": "stone-elephant",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_23": {
+  "picture": "marc-tiger",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_24": {
+  "picture": "grey-wolf",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_25": {
+  "picture": "snow-wolf",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_26": {
+  "picture": "cat",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_27": {
+  "picture": "lighthouse",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_28": {
+  "picture": "snow-wolf",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_29": {
+  "picture": "buffalo-mask",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_30": {
+  "picture": "robot",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_31": {
+  "picture": "balloon",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_32": {
+  "picture": "windmill",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_33": {
+  "picture": "ram-mask",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_34": {
+  "picture": "clay-horse",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_35": {
+  "picture": "skull",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_36": {
+  "picture": "teapot",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_37": {
+  "picture": "snow-wolf",
+  "A": "clean",
+  "B": "slivers"
+ },
+ "pair_38": {
+  "picture": "oni",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_39": {
+  "picture": "rocket",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_40": {
+  "picture": "pear",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_41": {
+  "picture": "buffalo-mask",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_42": {
+  "picture": "tiger-photo",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_43": {
+  "picture": "robot",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_44": {
+  "picture": "fox",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_45": {
+  "picture": "noh-demon",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_46": {
+  "picture": "sea-turtle",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_47": {
+  "picture": "skull",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_48": {
+  "picture": "noh-mask",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_49": {
+  "picture": "rocket",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_50": {
+  "picture": "owl",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_51": {
+  "picture": "fox",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_52": {
+  "picture": "rocket",
+  "A": "clean",
+  "B": "slivers"
+ },
+ "pair_53": {
+  "picture": "marc-tiger",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_54": {
+  "picture": "lion-statuette",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_55": {
+  "picture": "grey-wolf",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_56": {
+  "picture": "sea-turtle",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_57": {
+  "picture": "fox",
+  "A": "same",
+  "B": "same"
+ },
+ "pair_58": {
+  "picture": "ram-mask",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_59": {
+  "picture": "balloon",
+  "A": "old",
+  "B": "new"
+ }
+}

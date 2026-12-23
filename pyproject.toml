@@ -1,6 +1,6 @@
 [project]
 name = "emblem32"
-version = "0.3.0"
+version = "0.3.1"
 description = "Rebuild an image as at most 32 emblem-editor shapes, with a layer-by-layer guide for copying it by hand."
 readme = "README.md"
 requires-python = ">=3.12"
@@ -89,7 +89,7 @@ ignore_missing_imports = true
 
 # Compiled by Numba, which infers the types of local variables itself.
 [[tool.mypy.overrides]]
-module = ["emblem32.flat.search", "emblem32.flat.outline"]
+module = ["emblem32.flat.search", "emblem32.flat.outline", "emblem32.flat.smooth"]
 disallow_untyped_defs = false
 disallow_incomplete_defs = false
 check_untyped_defs = false

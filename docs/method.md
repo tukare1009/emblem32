@@ -69,6 +69,13 @@ together with the cost, which chains go on.
 of a grid cell and turns to a degree, each checked again as it is rounded. Layers that
 nobody can see are dropped.
 
+**The last touch** (`flat/smooth.py`), in the clean style at full effort. The search scores
+every shape by itself, so two shapes that meet a pixel apart cost it almost nothing, while
+an eye sees the step at once. Here small moves on the same grid are scored on the finished
+picture (for a face, before its features are laid on top): around every pixel on a border, how much of a small disc has that pixel's color. On
+a clean edge that is half; at a nick or in a sliver it is much less. Corners the sheet has
+itself are free. The search's own cost and the price of awkward angles still count.
+
 ## 3. The guide
 
 `flat/guide.py` turns the rounded layers into steps: which shape and where it is in the

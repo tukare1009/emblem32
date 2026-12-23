@@ -21,6 +21,7 @@ from emblem32.flat.draw import render, svg
 from emblem32.flat.guide import cells, page, steps, text
 from emblem32.flat.outline import coverage, walk
 from emblem32.flat.sheet import SIZE, Arr, drawn_sheet, fill, find_eyes, regions_of
+from emblem32.flat.smooth import DISC, nicks, smooth, spared
 from emblem32.layers import MAX_LAYERS, Layer
 from emblem32.shapes import SHAPE_IDS
 
@@ -307,6 +308,73 @@ def test_more_searching_never_loses_the_best_so_far() -> None:
     assert len(tidy.shape) == len(stack.shape)
     for pose in tidy.pose[1:]:
         # Half sizes to a twentieth of a cell, so that sizes are tenths of one.
+        assert pose[2] * 200 == pytest.approx(round(pose[2] * 200), abs=1e-6)
+        assert math.degrees(pose[4]) == pytest.approx(round(math.degrees(pose[4])), abs=1e-6)
+
+
+def sharpness(picture: Arr, spare: Arr | None = None) -> float:
+    spare = np.zeros(picture.shape) if spare is None else spare
+    return float(nicks(picture.astype(np.int64), spare, DISC, np.zeros(picture.shape)))
+
+
+def test_a_stop_during_the_last_touch_is_heard(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[float] = []
+    asked = False
+
+    def last(problem: Problem, stack: Stack, *args: object, **more: object) -> Stack:
+        nonlocal asked
+        assert seen[-1] < 1  # still at work, and says so
+        asked = True
+        return stack
+
+    def on_step(done: float, layers: list[Layer]) -> None:
+        seen.append(done)
+        if asked:
+            raise InterruptedError
+
+    monkeypatch.setattr(build, "smooth", last)
+    with pytest.raises(InterruptedError):
+        draw_emblem(face(64), Settings(effort="warm"), on_step)
+    assert seen == sorted(seen) and seen[-1] == 1
+
+
+def test_a_nick_counts_unless_the_drawing_has_it() -> None:
+    plain = np.zeros((64, 64), np.int64)
+    plain[:, 32:] = 1
+    assert sharpness(plain) == 0
+    nicked = plain.copy()
+    nicked[30:33, 32:35] = 0
+    assert sharpness(nicked) > 0.5
+    assert sharpness(nicked, spared(nicked)) == 0
+
+
+def test_the_last_touch_joins_two_shapes_that_missed() -> None:
+    image = Image.new("RGB", (512, 512), "#20405c")
+    ImageDraw.Draw(image).rectangle((128, 180, 384, 332), fill="#f4e8cf")
+    problem = Problem(drawn_sheet(np.asarray(image), 2), Look(), 128)
+    square = SHAPE_IDS.index("square-full")
+    start = Chains.start(problem, 1).best()
+    ink = 1 - start.color[0]
+    left, right = ([x, y, 0.13, 0.15, 0.0, 0.0] for x, y in ((0.38, 0.49), (0.62, 0.52)))
+    stack = Stack(
+        [*start.shape, square, square],
+        [*start.pose, np.array(left), np.array(right)],
+        [*start.color, ink, ink],
+        [0, 0, 0],
+    )
+
+    def seen(s: Stack) -> float:
+        out = np.zeros((128, 128), np.int64)
+        for shape, pose in zip(s.shape[1:], s.pose[1:], strict=True):
+            out[coverage(shape, pose, 128) > 0] = 1
+        return sharpness(out, spared(problem.labels))
+
+    better = smooth(problem, stack, moves=600)
+    assert seen(better) < 0.5 * seen(stack)
+    assert better.shape == stack.shape and better.color == stack.color
+    again = smooth(problem, stack, moves=600)
+    assert all((a == b).all() for a, b in zip(better.pose, again.pose, strict=True))
+    for pose in better.pose[1:]:
         assert pose[2] * 200 == pytest.approx(round(pose[2] * 200), abs=1e-6)
         assert math.degrees(pose[4]) == pytest.approx(round(math.degrees(pose[4])), abs=1e-6)
 

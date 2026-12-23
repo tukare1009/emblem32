@@ -5,7 +5,9 @@ animals and 2 of buildings, a painting and an engraving. All may be published. T
 photographs of people and no characters or logos.
 
 Nine are held out: they were not looked at while the method was being changed, and were
-judged only at the end.
+judged only at the end. That holds for the first two tables. The last touch came later. By then
+the earlier verdicts on these nine were known, and they were among those looked at when choosing
+what to work on; its settings were not tuned on them.
 
 ## Run it
 
@@ -67,10 +69,25 @@ one. The torch engine was preferred for the pear, the parrot and the rooster. On
 skull and the lighthouse drawing the judge saw a clear difference at full size and little at
 64 px, and there the koi nearly matched too.
 
+### The last touch (0.3.1)
+
+The same engine with and without the step that joins shapes better, everything else equal.
+
+| | Pictures | Looks more drawn | Preferred for use | Controls |
+|---|---|---|---|---|
+| Used while building it | 26 | 19 to 4, 3 ties (p = 0.003) | 14 to 6, 6 ties (p = 0.12) | 7 of 7 right |
+| Held out | 9 | 6 to 3 (p = 0.51) | 5 to 2, 2 ties (p = 0.45) | 7 of 7 right |
+
+The gain is small, less clear for use than for drawing, and nine pictures are too few to prove
+it alone.
+Everything else on this page, the picture and the times below included, was made before this
+step. It adds about 5 s to a full build with 6 threads. The verdicts are in `joins-*`
+and `joins-held-out-*`.
+
 What to keep in mind:
 
-- The judges were three runs of a language model, one for each row of the first table and
-  one for the second, each new to the work. No person has judged these yet.
+- The judges were five runs of a language model, one for each row of the first and the last
+  table and one for the second, each new to the work. No person has judged these yet.
 - They could not see which was which, but the two styles are easy to tell apart, and they
   recognized a picture when it came again the other way round. So the verdicts say which style
   is preferred as much as which emblem.

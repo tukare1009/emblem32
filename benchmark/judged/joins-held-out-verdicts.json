@@ -1,0 +1,102 @@
+{
+ "pair_01": {
+  "drawn": "A",
+  "use": "A"
+ },
+ "pair_02": {
+  "drawn": "B",
+  "use": "B"
+ },
+ "pair_03": {
+  "drawn": "B",
+  "use": "tie"
+ },
+ "pair_04": {
+  "drawn": "B",
+  "use": "B"
+ },
+ "pair_05": {
+  "drawn": "A",
+  "use": "A"
+ },
+ "pair_06": {
+  "drawn": "B",
+  "use": "tie"
+ },
+ "pair_07": {
+  "drawn": "B",
+  "use": "B"
+ },
+ "pair_08": {
+  "drawn": "A",
+  "use": "A"
+ },
+ "pair_09": {
+  "drawn": "A",
+  "use": "A"
+ },
+ "pair_10": {
+  "drawn": "B",
+  "use": "B"
+ },
+ "pair_11": {
+  "drawn": "tie",
+  "use": "tie"
+ },
+ "pair_12": {
+  "drawn": "A",
+  "use": "A"
+ },
+ "pair_13": {
+  "drawn": "A",
+  "use": "A"
+ },
+ "pair_14": {
+  "drawn": "B",
+  "use": "B"
+ },
+ "pair_15": {
+  "drawn": "tie",
+  "use": "tie"
+ },
+ "pair_16": {
+  "drawn": "B",
+  "use": "B"
+ },
+ "pair_17": {
+  "drawn": "A",
+  "use": "tie"
+ },
+ "pair_18": {
+  "drawn": "B",
+  "use": "B"
+ },
+ "pair_19": {
+  "drawn": "A",
+  "use": "A"
+ },
+ "pair_20": {
+  "drawn": "A",
+  "use": "A"
+ },
+ "pair_21": {
+  "drawn": "B",
+  "use": "B"
+ },
+ "pair_22": {
+  "drawn": "A",
+  "use": "A"
+ },
+ "pair_23": {
+  "drawn": "tie",
+  "use": "tie"
+ },
+ "pair_24": {
+  "drawn": "A",
+  "use": "A"
+ },
+ "pair_25": {
+  "drawn": "A",
+  "use": "tie"
+ }
+}
