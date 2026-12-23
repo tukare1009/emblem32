@@ -44,6 +44,13 @@ its color step, its size, and how strongly it stands out as a small mark. The pa
 least worth for its price is painted over until the rest fits. Parts marked by hand are
 never given up.
 
+**Small details** (`flat/dots.py`), for drawn art at a detail setting of 0.25 or more. Parts
+under 0.07% of the picture are cleaned away as noise, and stars and the glint in an eye went
+with them. So the source is searched once more for small solid discs that stand out from calm
+surroundings and are not in the sheet. Each becomes one circle on top, and its layer is set
+aside before the search. The most visible come first, at most eight and at most a quarter of
+the layers, and discs that match at the same height come together or not at all.
+
 ## 2. The cover: place the shapes
 
 **Scoring** (`flat/outline.py`). Layers are opaque and take their color from the sheet. The

@@ -1,0 +1,207 @@
+{
+ "pair_01": {
+  "drawn": "A",
+  "use": "B",
+  "why": "A has tidier shell edge and legs; B has both pincers open and centred eyes"
+ },
+ "pair_02": {
+  "drawn": "A",
+  "use": "A",
+  "why": "cheese and shell spots read better, tidier filling"
+ },
+ "pair_03": {
+  "drawn": "A",
+  "use": "A",
+  "why": "B has stray coloured slivers"
+ },
+ "pair_04": {
+  "drawn": "B",
+  "use": "B",
+  "why": "better flames and cake edge; A has jagged right side"
+ },
+ "pair_05": {
+  "drawn": "A",
+  "use": "B",
+  "why": "A has a rounder, fuller fan; B has a readable bird head"
+ },
+ "pair_06": {
+  "drawn": "B",
+  "use": "B",
+  "why": "cleaner cabins and spokes despite odd orange dot; A has loose rods and a lumpy cabin"
+ },
+ "pair_07": {
+  "drawn": "B",
+  "use": "B",
+  "why": "cleaner bowl outline, rim and scarf knot"
+ },
+ "pair_08": {
+  "drawn": "A",
+  "use": "A",
+  "why": "B has a lump on the beam and a rougher left tip"
+ },
+ "pair_09": {
+  "drawn": "B",
+  "use": "B",
+  "why": "A has stray slivers"
+ },
+ "pair_10": {
+  "drawn": "A",
+  "use": "A",
+  "why": "better flames and cake edge; B has jagged right side"
+ },
+ "pair_11": {
+  "drawn": "same",
+  "use": "same",
+  "why": "no visible difference"
+ },
+ "pair_12": {
+  "drawn": "B",
+  "use": "B",
+  "why": "dark eye, clean neck curve and collar"
+ },
+ "pair_13": {
+  "drawn": "A",
+  "use": "A",
+  "why": "B has random dots around the wheels"
+ },
+ "pair_14": {
+  "drawn": "A",
+  "use": "A",
+  "why": "dark eye, clean neck curve and collar"
+ },
+ "pair_15": {
+  "drawn": "B",
+  "use": "B",
+  "why": "A has a lump on the beam and a rougher left tip"
+ },
+ "pair_16": {
+  "drawn": "B",
+  "use": "A",
+  "why": "B has whole eyes and a clean head; A has a better body shape with spots"
+ },
+ "pair_17": {
+  "drawn": "A",
+  "use": "B",
+  "why": "A has whole eyes and a clean head; B has a better body shape with spots"
+ },
+ "pair_18": {
+  "drawn": "B",
+  "use": "B",
+  "why": "A has random dots around the wheels"
+ },
+ "pair_19": {
+  "drawn": "A",
+  "use": "A",
+  "why": "cleaner bowl outline, rim and scarf knot"
+ },
+ "pair_20": {
+  "drawn": "A",
+  "use": "A",
+  "why": "rounder centre, tidier blue; B has a broken blue tail"
+ },
+ "pair_21": {
+  "drawn": "B",
+  "use": "A",
+  "why": "B has a rounder, fuller fan; A has a readable bird head"
+ },
+ "pair_22": {
+  "drawn": "B",
+  "use": "B",
+  "why": "lower wings are clean separate cells; A's are broken and merged"
+ },
+ "pair_23": {
+  "drawn": "A",
+  "use": "A",
+  "why": "smooth back and neck, full round spots"
+ },
+ "pair_24": {
+  "drawn": "B",
+  "use": "B",
+  "why": "smooth back and neck, full round spots"
+ },
+ "pair_25": {
+  "drawn": "B",
+  "use": "B",
+  "why": "better head with eye bump and cleaner neck, though claw dots float"
+ },
+ "pair_26": {
+  "drawn": "same",
+  "use": "same",
+  "why": "no visible difference"
+ },
+ "pair_27": {
+  "drawn": "B",
+  "use": "B",
+  "why": "oval cheek and brow spots; A has a jagged cheek patch"
+ },
+ "pair_28": {
+  "drawn": "B",
+  "use": "A",
+  "why": "B has tidier shell edge and legs; A has both pincers open and centred eyes"
+ },
+ "pair_29": {
+  "drawn": "B",
+  "use": "B",
+  "why": "proper round eye, smoother stripes and fin"
+ },
+ "pair_30": {
+  "drawn": "same",
+  "use": "same",
+  "why": "no visible difference"
+ },
+ "pair_31": {
+  "drawn": "A",
+  "use": "A",
+  "why": "three portholes, better curved stripes; B's window is odd"
+ },
+ "pair_32": {
+  "drawn": "A",
+  "use": "A",
+  "why": "oval cheek and brow spots; B has a jagged cheek patch"
+ },
+ "pair_33": {
+  "drawn": "B",
+  "use": "B",
+  "why": "cheese and shell spots read better, tidier filling"
+ },
+ "pair_34": {
+  "drawn": "A",
+  "use": "A",
+  "why": "cleaner cabins and spokes despite odd orange dot; B has loose rods and a lumpy cabin"
+ },
+ "pair_35": {
+  "drawn": "A",
+  "use": "A",
+  "why": "B has stray slivers"
+ },
+ "pair_36": {
+  "drawn": "B",
+  "use": "B",
+  "why": "three portholes, better curved stripes; A's window is odd"
+ },
+ "pair_37": {
+  "drawn": "B",
+  "use": "B",
+  "why": "rounder centre, tidier blue; A has a broken blue tail"
+ },
+ "pair_38": {
+  "drawn": "A",
+  "use": "A",
+  "why": "proper round eye, smoother stripes and fin"
+ },
+ "pair_39": {
+  "drawn": "A",
+  "use": "A",
+  "why": "B has stray slivers"
+ },
+ "pair_40": {
+  "drawn": "A",
+  "use": "A",
+  "why": "better head with eye bump and cleaner neck, though claw dots float"
+ },
+ "pair_41": {
+  "drawn": "A",
+  "use": "A",
+  "why": "lower wings are clean separate cells; B's are broken and merged"
+ }
+}
