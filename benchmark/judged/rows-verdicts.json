@@ -1,0 +1,217 @@
+{
+ "pair_01": {
+  "drawn": "A",
+  "use": "A",
+  "why": "round snout and oval spots; B snout chipped, spots rectangular"
+ },
+ "pair_02": {
+  "drawn": "A",
+  "use": "A",
+  "why": "both messy, A has fewer stray blocks"
+ },
+ "pair_03": {
+  "drawn": "B",
+  "use": "B",
+  "why": "clean checker band and body; A's band is garbled"
+ },
+ "pair_04": {
+  "drawn": "A",
+  "use": "B",
+  "why": "A more consistent; B's beads read as an abacus"
+ },
+ "pair_05": {
+  "drawn": "A",
+  "use": "A",
+  "why": "regular ladder; B's ladder has odd rings"
+ },
+ "pair_06": {
+  "drawn": "A",
+  "use": "A",
+  "why": "grapes better separated; B's middle grapes merge"
+ },
+ "pair_07": {
+  "drawn": "B",
+  "use": "B",
+  "why": "clear spots and smooth back, despite floating tail tip; A patches muddled"
+ },
+ "pair_08": {
+  "drawn": "B",
+  "use": "B",
+  "why": "rounder fingers, even cuff ribs; A has jagged tips and a stray speck"
+ },
+ "pair_09": {
+  "drawn": "A",
+  "use": "A",
+  "why": "straight even keys; B's keys are crooked"
+ },
+ "pair_10": {
+  "drawn": "A",
+  "use": "A",
+  "why": "rounder fingers, even ribs; B jagged with a speck"
+ },
+ "pair_11": {
+  "drawn": "A",
+  "use": "A",
+  "why": "true round dome, consistent windows"
+ },
+ "pair_12": {
+  "drawn": "A",
+  "use": "A",
+  "why": "clean spotted back outweighs diamond eye; B's stripe is shards"
+ },
+ "pair_13": {
+  "drawn": "B",
+  "use": "B",
+  "why": "rows of portholes read as decks; A has odd gashes"
+ },
+ "pair_14": {
+  "drawn": "A",
+  "use": "A",
+  "why": "B has stray slivers"
+ },
+ "pair_15": {
+  "drawn": "tie",
+  "use": "tie",
+  "why": "no visible difference"
+ },
+ "pair_16": {
+  "drawn": "B",
+  "use": "B",
+  "why": "both messy, B has fewer stray blocks"
+ },
+ "pair_17": {
+  "drawn": "A",
+  "use": "A",
+  "why": "B has stray slivers"
+ },
+ "pair_18": {
+  "drawn": "tie",
+  "use": "tie",
+  "why": "no visible difference"
+ },
+ "pair_19": {
+  "drawn": "B",
+  "use": "B",
+  "why": "clean spotted back outweighs diamond eye; A's stripe is shards"
+ },
+ "pair_20": {
+  "drawn": "B",
+  "use": "B",
+  "why": "grapes better separated; A's middle grapes merge"
+ },
+ "pair_21": {
+  "drawn": "A",
+  "use": "A",
+  "why": "rows of portholes read as decks; B has odd gashes"
+ },
+ "pair_22": {
+  "drawn": "B",
+  "use": "B",
+  "why": "round snout and oval spots; A snout chipped, spots rectangular"
+ },
+ "pair_23": {
+  "drawn": "A",
+  "use": "A",
+  "why": "B has stray slivers"
+ },
+ "pair_24": {
+  "drawn": "B",
+  "use": "B",
+  "why": "regular ladder; A's ladder has odd rings"
+ },
+ "pair_25": {
+  "drawn": "B",
+  "use": "B",
+  "why": "has ear, tail and a whole head; A's head looks broken"
+ },
+ "pair_26": {
+  "drawn": "A",
+  "use": "A",
+  "why": "has ear, tail and a whole head; B's head looks broken"
+ },
+ "pair_27": {
+  "drawn": "A",
+  "use": "A",
+  "why": "even buttons; B has a stray triangle and uneven keys"
+ },
+ "pair_28": {
+  "drawn": "B",
+  "use": "A",
+  "why": "B more consistent; A's beads read as an abacus"
+ },
+ "pair_29": {
+  "drawn": "A",
+  "use": "A",
+  "why": "black notches add rhythm and detail, neck smoother"
+ },
+ "pair_30": {
+  "drawn": "B",
+  "use": "B",
+  "why": "even buttons; A has a stray triangle and uneven keys"
+ },
+ "pair_31": {
+  "drawn": "tie",
+  "use": "tie",
+  "why": "no visible difference"
+ },
+ "pair_32": {
+  "drawn": "B",
+  "use": "B",
+  "why": "straight even keys; A's keys are crooked"
+ },
+ "pair_33": {
+  "drawn": "A",
+  "use": "A",
+  "why": "B has stray slivers"
+ },
+ "pair_34": {
+  "drawn": "A",
+  "use": "A",
+  "why": "clean checker band and body; B's band is garbled"
+ },
+ "pair_35": {
+  "drawn": "B",
+  "use": "B",
+  "why": "rounder head and tail, all dots round; A has a square dot"
+ },
+ "pair_36": {
+  "drawn": "B",
+  "use": "B",
+  "why": "black notches add rhythm and detail, neck smoother"
+ },
+ "pair_37": {
+  "drawn": "A",
+  "use": "A",
+  "why": "even kernels, tidier husk; B's kernels vary oddly"
+ },
+ "pair_38": {
+  "drawn": "B",
+  "use": "B",
+  "why": "even kernels, tidier husk; A's kernels vary oddly"
+ },
+ "pair_39": {
+  "drawn": "A",
+  "use": "A",
+  "why": "clear spots and smooth back, despite floating tail tip; B patches muddled"
+ },
+ "pair_40": {
+  "drawn": "A",
+  "use": "A",
+  "why": "uniform seeds, cleaner patties; B has a square seed"
+ },
+ "pair_41": {
+  "drawn": "A",
+  "use": "A",
+  "why": "rounder head and tail, all dots round; B has a square dot"
+ },
+ "pair_42": {
+  "drawn": "B",
+  "use": "B",
+  "why": "true round dome, consistent windows"
+ },
+ "pair_43": {
+  "drawn": "B",
+  "use": "B",
+  "why": "uniform seeds, cleaner patties; A has a square seed"
+ }
+}

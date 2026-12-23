@@ -44,6 +44,17 @@ its color step, its size, and how strongly it stands out as a small mark. The pa
 least worth for its price is painted over until the rest fits. Parts marked by hand are
 never given up.
 
+**Things that repeat** (`flat/rows.py`), for the same pictures as the details below and before them.
+Weighed one by one in the search, nine equal triangles become nine different scraps. So three
+or more small parts of one color on one ground that match when laid on each other are found
+first, in the plan and in the picture itself, where a plan may have melted them together. One
+shape, size and turn is fitted to their average: a bar for small long things and a circle for
+small compact ones, unless another shape is clearly better. Those nearly in line are put in line,
+and steps that are nearly even are made even, as long as nothing moves by more than about a
+tenth of a grid cell; a slope or an arc stays one. Each is a layer set aside before the search. A
+group comes whole or not at all, and groups take at most three eighths of the layers, with the
+details half.
+
 **Small details** (`flat/dots.py`), for drawn art at a detail setting of 0.25 or more. Parts
 under 0.07% of the picture are cleaned away as noise, and stars and the glint in an eye went
 with them. So the source is searched once more for small solid discs that stand out from calm

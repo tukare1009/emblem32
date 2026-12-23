@@ -14,6 +14,8 @@ What was decided, why, and what was tried and dropped. Newest thinking wins; an 
 
 Three more were tried and left out, in trials that are not stored here. A lower price for a layer at the end of the search copied the ragged edge of the sheet and once merged a skull's teeth. More detail in the sheet changed nothing for 16 of 26 pictures. Drawing the sky and ground behind a subject was preferred for use but looked worse drawn, and after a simpler version only 3 of 41 new photographs had a background it could draw.
 
+**Things that repeat are one decision, not many.** The search weighs each part by itself and has no reason to draw nine feather marks alike, and a person sees at once when they differ. Larger parts, above 0.7 % of the canvas, are left to the search: a strawberry fitted that way lost its shape.
+
 **Small details in drawn art get their layers first.** They are found in the sheet, before the search, so an emblem that would use all 32 layers has room for the glints in both eyes. Only discs, because a circle draws them exactly and noise is rarely round.
 
 **The test of the objective.** Ten times the search must not look worse. It did under the old objective. It does not under this one.
