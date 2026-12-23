@@ -47,7 +47,7 @@ Or from the command line:
 uv run emblem32 examples/images/fox.png -o runs/fox
 ```
 
-A build takes about 25 seconds on a desktop CPU (Ryzen 7 7700X), longer when it is busy.
+A build takes about 30 seconds on a desktop CPU (Ryzen 7 7700X), longer when it is busy.
 `--effort quick` is a rougher look in about five. The very first run also compiles the
 search, which takes a minute or two, once.
 

@@ -1,0 +1,127 @@
+{
+ "pair_01": {
+  "picture": "koi",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_02": {
+  "picture": "owl-jar",
+  "A": "slivers",
+  "B": "clean"
+ },
+ "pair_03": {
+  "picture": "brick-lighthouse",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_04": {
+  "picture": "castle",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_05": {
+  "picture": "toadstool",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_06": {
+  "picture": "owl-jar",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_07": {
+  "picture": "golden-eagle",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_08": {
+  "picture": "golden-eagle",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_09": {
+  "picture": "castle",
+  "A": "clean",
+  "B": "slivers"
+ },
+ "pair_10": {
+  "picture": "toadstool",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_11": {
+  "picture": "golden-eagle",
+  "A": "same",
+  "B": "same"
+ },
+ "pair_12": {
+  "picture": "castle",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_13": {
+  "picture": "brick-lighthouse",
+  "A": "clean",
+  "B": "slivers"
+ },
+ "pair_14": {
+  "picture": "parrot-engraving",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_15": {
+  "picture": "gilt-rooster",
+  "A": "same",
+  "B": "same"
+ },
+ "pair_16": {
+  "picture": "koi",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_17": {
+  "picture": "owl-jar",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_18": {
+  "picture": "gilt-rooster",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_19": {
+  "picture": "hippo",
+  "A": "clean",
+  "B": "slivers"
+ },
+ "pair_20": {
+  "picture": "hippo",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_21": {
+  "picture": "hippo",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_22": {
+  "picture": "gilt-rooster",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_23": {
+  "picture": "koi",
+  "A": "same",
+  "B": "same"
+ },
+ "pair_24": {
+  "picture": "parrot-engraving",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_25": {
+  "picture": "brick-lighthouse",
+  "A": "old",
+  "B": "new"
+ }
+}

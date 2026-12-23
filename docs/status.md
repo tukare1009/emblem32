@@ -12,7 +12,8 @@ why in [decisions.md](decisions.md), and how it is judged in
   only looks for a pair of small marks on an even subject. Marking them by hand works.
 - **Paintings and engravings.** A picture without one clear subject turns into patches, and so
   does one drawn in fine lines.
-- **Joins.** Where two shapes should meet in one line there can be a small step or nick.
+- **Joins.** The last touch removes most small steps and nicks where shapes meet, not all of them.
+  It can also trade one for another: in the benchmark the fox's nose became two ovals.
 - **Rows of like things**, such as teeth or feather marks, do not always come out alike.
 
 - **Faces in the art style.** A head turned to the side, or one half of a face in deep shadow, can

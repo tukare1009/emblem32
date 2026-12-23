@@ -24,6 +24,7 @@ from .photo import photo_sheet
 from .portrait import portrait_sheet
 from .poster import best_poster, poster_sheet, value
 from .sheet import SIZE, Arr, Sheet, drawn_sheet
+from .smooth import smooth
 from .subject import Box, find_subject
 
 FULL, QUICK = "full", "quick"
@@ -32,6 +33,8 @@ _EFFORT = {  # chains, coarse rounds, coarse moves, fine moves, fine working siz
     FULL: (16, 10, 160, 60, 256),
     "warm": (2, 1, 2, 2, 64),  # see warm_up
 }
+
+_LAST = {FULL: 4000, "warm": 2}  # steps of the last touch, see smooth.py
 
 
 _ART = {  # for each stage: working size, rounds, moves, heat, price of a layer, rounds judged
@@ -333,7 +336,8 @@ def draw_emblem(
     chains, rounds, moves, fine_moves, fine = _EFFORT[settings.effort]
     fine_rounds = 3 if fine_moves else 0
     # A move on the fine grid takes about four times as long.
-    work = rounds * moves + fine_rounds * fine_moves * 4
+    search_work = rounds * moves + fine_rounds * fine_moves * 4
+    work = search_work * (1.2 if fine_moves else 1)  # the rest is the last touch
 
     goal = sheet
     if sheet.marks:
@@ -366,7 +370,12 @@ def draw_emblem(
             ),
         )
     stack = settle(problem, state.best())
-    return Emblem(to_layers(stack, sheet), sheet, kind, time.perf_counter() - started)
+    if fine_moves:
+        on_step(search_work / work, to_layers(stack, sheet))
+        stack = smooth(problem, stack, settings.seed, moves=_LAST[settings.effort])
+    layers = to_layers(stack, sheet)
+    on_step(1.0, layers)  # whoever asked to stop in the meantime is heard here
+    return Emblem(layers, sheet, kind, time.perf_counter() - started)
 
 
 def _poster(

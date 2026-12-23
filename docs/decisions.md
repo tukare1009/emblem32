@@ -72,6 +72,12 @@ A mustache is found by weighing three signs: hair as the network names it, darkn
 
 **A network that finds faces has a say in the search.** By cost alone, some of the best covers had lost an eye. It only knows that something is a face, not whose. On eight photographs of known people a separate face-recognition model, used only for checking, said how well the person survived; those pictures are not in this repository.
 
+## Joins
+
+**Nicks are judged on the finished picture.** In a small trial that is not stored here, the search's own cost agreed with blind verdicts on two good emblems of one picture about as often as a coin, and how much the outlines bend agreed far more often. So the last step works on that, for a few seconds.
+
+**Tried and left out.** Charging more for slightly tilted edges changed little. Less detail by default helped some pictures and cost others a nose or a snout. Building eight emblems and letting a model of taste pick one was not clearly better in a blind trial, for eight times the work.
+
 ## Shapes and guide
 
 **Every value is one a person can follow.** The game shows a 10 by 10 grid and no numbers, so places and sizes are given in tenths of a grid cell and turns in whole degrees, and the emblem is built from those rounded values. What the guide says is what the picture shows.
