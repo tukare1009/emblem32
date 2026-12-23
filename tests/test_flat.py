@@ -16,11 +16,13 @@ from PIL import Image, ImageDraw, ImageFilter
 from emblem32 import cli
 from emblem32.flat import Settings, Spot, budget, build, draw_emblem, mirror, search, subject
 from emblem32.flat.budget import thin_out
+from emblem32.flat.color import oklab
 from emblem32.flat.compose import PAIR, POOL, Chains, Look, Problem, Stack, improve, settle
+from emblem32.flat.dots import with_dots
 from emblem32.flat.draw import render, svg
 from emblem32.flat.guide import cells, page, steps, text
 from emblem32.flat.outline import coverage, walk
-from emblem32.flat.sheet import SIZE, Arr, drawn_sheet, fill, find_eyes, regions_of
+from emblem32.flat.sheet import SIZE, Arr, Sheet, drawn_sheet, fill, find_eyes, regions_of
 from emblem32.flat.smooth import DISC, nicks, smooth, spared
 from emblem32.layers import MAX_LAYERS, Layer
 from emblem32.shapes import SHAPE_IDS
@@ -714,3 +716,111 @@ def test_the_command_line_explains_mistakes(
         with pytest.raises(SystemExit):
             cli.main([str(tmp_path / "owl.png"), *wrong])
     assert "not a box" in capsys.readouterr().err
+
+
+# Small round details
+
+
+def night(*stars: tuple[float, float, float], color: str = "#ffffff") -> Image.Image:
+    """A moon over a dark sky with stars: x, y and radius in canvas widths."""
+    big = SIZE * 8
+    image = Image.new("RGB", (big, big), "#16213e")
+    draw = ImageDraw.Draw(image)
+    discs = [(0.5, 0.6, 0.25, "#c8c2b4"), *((x, y, r, color) for x, y, r in stars)]
+    for x, y, r, fill_ in discs:
+        draw.ellipse([v * big for v in (x - r, y - r, x + r, y + r)], fill=fill_)
+    return image.resize((SIZE, SIZE), Image.Resampling.LANCZOS)
+
+
+def night_plan(image: Image.Image) -> Sheet:
+    """The same picture as a plan too coarse for its stars."""
+    y, x = (np.mgrid[:SIZE, :SIZE] + 0.5) / SIZE
+    moon = (np.hypot(x - 0.5, y - 0.6) < 0.25).astype(np.uint8)
+    return Sheet(moon, np.array([[22.0, 33, 62], [200, 194, 180]]), np.asarray(image))
+
+
+def test_stars_come_back_as_one_circle_each() -> None:
+    plan = night_plan(night((0.2, 0.2, 0.012), (0.81, 0.11, 0.02)))
+    sheet = with_dots(plan, 32)
+    assert sorted((p[0], p[1]) for _, p, _ in sheet.marks) == [(0.2, 0.2), (0.81, 0.11)]
+    assert all(SHAPE_IDS[shape] == "full-circle" and p[2] == p[3] for shape, p, _ in sheet.marks)
+    assert np.allclose(sheet.palette[sheet.marks[0][2]], 255, atol=8)
+    assert sheet.picture(SIZE)[round(0.11 * SIZE), round(0.81 * SIZE)].min() > 240
+    assert (sheet.without_marks().labels == plan.labels).all()
+
+
+def test_nothing_is_added_where_nothing_is_missing() -> None:
+    plan = night_plan(night())
+    assert with_dots(plan, 32) is plan
+
+
+def test_a_faint_spot_and_a_long_one_are_not_details() -> None:
+    assert not with_dots(night_plan(night((0.2, 0.2, 0.015), color="#1a2644")), 32).marks
+    image = night()
+    ImageDraw.Draw(image).rectangle((40, 40, 70, 46), fill="white")
+    assert not with_dots(night_plan(image), 32).marks
+
+
+def test_the_most_visible_details_come_first_and_take_a_quarter_of_the_layers() -> None:
+    sizes = [0.012 + 0.0025 * i for i in range(10)]
+    plan = night_plan(night(*((0.07 + 0.09 * i, 0.05 + 0.025 * i, r) for i, r in enumerate(sizes))))
+    for layers, most in ((32, 8), (12, 3)):
+        marks = with_dots(plan, layers).marks
+        assert len(marks) == most
+        assert min(p[0] for _, p, _ in marks) > 0.07 + 0.09 * (10 - most) - 0.02
+
+
+def test_a_pair_comes_whole_or_not_at_all() -> None:
+    plan = night_plan(night((0.3, 0.2, 0.015), (0.7, 0.2, 0.015)))
+    assert len(with_dots(plan, 8).marks) == 2
+    assert not with_dots(plan, 4).marks
+
+
+def test_two_that_mirror_each_other_do_so_exactly() -> None:
+    for x in (0.302, 0.304, 0.306, 0.308):
+        plan = night_plan(night((x, 0.2, 0.015), (1 - x, 0.2, 0.015)))
+        a, b = (p for _, p, _ in with_dots(replace(plan, axis=0.5), 32).marks)
+        assert a[0] + b[0] == pytest.approx(1)
+        assert (a[1:4] == b[1:4]).all()
+
+
+def test_matching_halves_get_matching_details() -> None:
+    plan = replace(night_plan(night((0.3, 0.2, 0.015), (0.5, 0.1, 0.02))), axis=0.5)
+    assert [p[0] for _, p, _ in with_dots(plan, 32).marks] == [0.5, 0.3]
+    marks = with_dots(plan, 32, match=True).marks
+    assert sorted(round(p[0], 6) for _, p, _ in marks) == [0.3, 0.5, 0.7]
+
+
+def test_the_number_of_colors_is_kept() -> None:
+    red = night_plan(night((0.2, 0.2, 0.015), color="#e03030"))
+    assert not with_dots(red, 32, colors=2).marks
+    assert len(with_dots(red, 32, colors=3).palette) == 3
+    near = with_dots(night_plan(night((0.2, 0.2, 0.015), color="#d0cabc")), 32, colors=2)
+    assert len(near.marks) == 1 and len(near.palette) == 2
+    # The nearest of two colors is the sky itself, and there it would not be seen.
+    assert not with_dots(night_plan(night((0.2, 0.2, 0.015), color="#2a3a60")), 32, colors=2).marks
+
+
+def test_a_glint_lies_on_top_of_its_pupil() -> None:
+    image = night((0.2, 0.2, 0.03))
+    ImageDraw.Draw(image).ellipse([v * SIZE for v in (0.2, 0.18, 0.22, 0.2)], fill="#a01010")
+    sheet = with_dots(night_plan(image), 32)
+    assert len(sheet.marks) == 2
+    assert sheet.picture(SIZE)[round(0.19 * SIZE), round(0.21 * SIZE), 1] < 60
+
+
+def test_a_detail_beside_an_edge_the_plan_has_moved_is_found() -> None:
+    plan = night_plan(night((0.5, 0.39, 0.02), color="#5a2020"))
+    y, x = (np.mgrid[:SIZE, :SIZE] + 0.5) / SIZE
+    moved = plan.with_labels((np.hypot(x - 0.5, y - 0.6) < 0.228).astype(np.uint8))
+    found = [(p[0], p[1]) for _, p, _ in with_dots(moved, 32).marks]
+    assert len(found) == 1 and abs(found[0][1] - 0.39) < 0.011
+
+
+def test_the_emblem_has_the_details_unless_it_is_to_be_bold() -> None:
+    image = night((0.2, 0.2, 0.012), (0.81, 0.11, 0.012)).resize((512, 512))
+    settings = replace(QUICK, kind="drawing", layers=12)
+    made = draw_emblem(image, settings)
+    assert len(made.sheet.marks) == 2 and len(made.layers) <= 12
+    assert oklab(render(made.layers, SIZE))[round(0.2 * SIZE), round(0.2 * SIZE), 0] > 0.9
+    assert not build.make_sheet(np.asarray(image), replace(settings, detail=0.1))[0].marks

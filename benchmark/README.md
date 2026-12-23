@@ -84,10 +84,26 @@ Everything else on this page, the picture and the times below included, was made
 step. It adds about 5 s to a full build with 6 threads. The verdicts are in `joins-*`
 and `joins-held-out-*`.
 
+### Small details (0.3.2)
+
+The same engine with and without the small round details, everything else equal. The pictures
+are 17 drawings from Google's [Noto Emoji](https://github.com/googlefonts/noto-emoji) (v2.047,
+most images under Apache 2.0) on a plain ground, `#2b4a5e`. Out of 54 picked by name, these are the ones the step
+changes; the others come out the same.
+
+| Pictures | Looks more drawn | Preferred for use | Controls |
+|---|---|---|---|
+| 17 | 13 to 4 (p = 0.049) | 12 to 5 (p = 0.14) | 7 of 7 right |
+
+Two thirds on both questions had been set as the bar beforehand. The pictures were not used
+while building the step. Of the drawings on this page the cat, the owl and the rocket change; they were used. Setting layers aside also sends the search another way, so part of the
+difference, for better and worse, is not the details themselves. The tractor, the butterfly
+and the nesting doll lost both questions. The verdicts are in `dots-*`; the pictures are not stored here.
+
 What to keep in mind:
 
-- The judges were five runs of a language model, one for each row of the first and the last
-  table and one for the second, each new to the work. No person has judged these yet.
+- The judges were six runs of a language model, one for the second table and one for each row
+  of the others, each new to the work. No person has judged these yet.
 - They could not see which was which, but the two styles are easy to tell apart, and they
   recognized a picture when it came again the other way round. So the verdicts say which style
   is preferred as much as which emblem.

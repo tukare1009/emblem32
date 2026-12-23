@@ -1,0 +1,207 @@
+{
+ "pair_01": {
+  "picture": "crab",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_02": {
+  "picture": "taco",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_03": {
+  "picture": "crab",
+  "A": "clean",
+  "B": "slivers"
+ },
+ "pair_04": {
+  "picture": "cake",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_05": {
+  "picture": "peacock",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_06": {
+  "picture": "ferris",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_07": {
+  "picture": "matryoshka",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_08": {
+  "picture": "ufo",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_09": {
+  "picture": "taco",
+  "A": "slivers",
+  "B": "clean"
+ },
+ "pair_10": {
+  "picture": "cake",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_11": {
+  "picture": "sauropod",
+  "A": "same",
+  "B": "same"
+ },
+ "pair_12": {
+  "picture": "duck",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_13": {
+  "picture": "tractor",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_14": {
+  "picture": "duck",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_15": {
+  "picture": "ufo",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_16": {
+  "picture": "squid",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_17": {
+  "picture": "squid",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_18": {
+  "picture": "tractor",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_19": {
+  "picture": "matryoshka",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_20": {
+  "picture": "pinata",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_21": {
+  "picture": "peacock",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_22": {
+  "picture": "butterfly",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_23": {
+  "picture": "sauropod",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_24": {
+  "picture": "sauropod",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_25": {
+  "picture": "trex",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_26": {
+  "picture": "matryoshka",
+  "A": "same",
+  "B": "same"
+ },
+ "pair_27": {
+  "picture": "seal",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_28": {
+  "picture": "crab",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_29": {
+  "picture": "fish",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_30": {
+  "picture": "ferris",
+  "A": "same",
+  "B": "same"
+ },
+ "pair_31": {
+  "picture": "sailboat",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_32": {
+  "picture": "seal",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_33": {
+  "picture": "taco",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_34": {
+  "picture": "ferris",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_35": {
+  "picture": "pinata",
+  "A": "clean",
+  "B": "slivers"
+ },
+ "pair_36": {
+  "picture": "sailboat",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_37": {
+  "picture": "pinata",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_38": {
+  "picture": "fish",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_39": {
+  "picture": "cake",
+  "A": "clean",
+  "B": "slivers"
+ },
+ "pair_40": {
+  "picture": "trex",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_41": {
+  "picture": "butterfly",
+  "A": "old",
+  "B": "new"
+ }
+}

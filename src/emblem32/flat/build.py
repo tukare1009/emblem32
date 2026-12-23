@@ -16,6 +16,7 @@ from ..layers import Layer
 from ..shapes import SHAPE_IDS
 from .budget import MARKED, fit_budget
 from .compose import Chains, Look, Problem, Stack, improve, settle
+from .dots import with_dots
 from .draw import render
 from .face import PARTS, Face, can_run, face_models, find_face, has_mustache, is_human, name_parts
 from .mirror import center, even_out
@@ -34,6 +35,7 @@ _EFFORT = {  # chains, coarse rounds, coarse moves, fine moves, fine working siz
     "warm": (2, 1, 2, 2, 64),  # see warm_up
 }
 
+_BOLD = 0.25  # detail below which small dots are left out
 _LAST = {FULL: 4000, "warm": 2}  # steps of the last touch, see smooth.py
 
 
@@ -206,7 +208,12 @@ def make_sheet(image: Arr, settings: Settings) -> tuple[Sheet, str]:
         if settings.mirror is not False:
             sheet = even_out(sheet, keep=keep)
         sheet = replace(fit_budget(sheet, budget, focus), focus=focus)
-    return center(sheet), kind
+    sheet = center(sheet)
+    if kind == "drawing" and settings.detail >= _BOLD:
+        sheet = with_dots(
+            sheet, settings.layers, colors=settings.colors, match=settings.mirror is True
+        )
+    return sheet, kind
 
 
 @dataclass(frozen=True)
