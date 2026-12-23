@@ -13,6 +13,7 @@ import numpy as np
 
 from ..shapes import SHAPE_IDS
 from .color import distance, oklab
+from .compose import mirrored
 from .marks import fit
 from .outline import coverage
 from .sheet import Arr, Sheet, regions_of
@@ -40,6 +41,7 @@ class _Part:
     around: int  # the color it lies on
     stamp: Arr  # the part in a small square about its middle
     mask: Arr  # and on the canvas
+    flipped: bool = False  # the stamp shows it as in a mirror
 
 
 def _parts(labels: Arr) -> list[_Part]:
@@ -125,19 +127,24 @@ def _same(a: _Part, b: _Part) -> bool:
 
 
 def _in_line(values: Arr, axis: float | None) -> Arr:
-    """Values that are nearly equal made equal, and even steps between them made even.
+    """Values that are nearly equal made equal, and nearly even steps between them made even.
 
-    All on the grid a player can see.
+    All on the grid a player can see, and none moved by more than `_LEVEL`: a slope or an arc
+    stays one.
     """
-    order = np.argsort(values)
-    lines = np.split(order, np.nonzero(np.diff(values[order]) > _LEVEL)[0] + 1)
+    order = np.argsort(values, kind="stable")
+    lines: list[Arr] = []
+    for line in np.split(order, np.nonzero(np.diff(values[order]) > _LEVEL)[0] + 1):
+        level = np.abs(values[line] - values[line].mean()).max() <= _LEVEL
+        lines += [line] if level else [line[i : i + 1] for i in range(len(line))]
     at = np.array([values[line].mean() for line in lines])
-    if len(at) > 2 and np.ptp(np.diff(at)) < 2 * _LEVEL:
+    if len(at) > 2:
         middle = (at[0] + at[-1]) / 2
         middle = axis if axis is not None and abs(middle - axis) < _LEVEL else middle
-        step = round(float(np.diff(at).mean()), 2)
+        step = round(float(np.ptp(at)) / (len(at) - 1), 2)
         first = middle - step * (len(at) - 1) / 2
-        at = (first if middle == axis else round(first, 2)) + step * np.arange(len(at))
+        even = (first if middle == axis else round(first, 2)) + step * np.arange(len(at))
+        at = even if np.abs(even - at).max() < _LEVEL else np.round(at, 2)
     else:
         at = np.round(at, 2)
     out = values.copy()
@@ -146,43 +153,99 @@ def _in_line(values: Arr, axis: float | None) -> Arr:
     return out
 
 
-def with_rows(sheet: Sheet, layers: int) -> Sheet:
+def _reflected(shape: int, pose: Arr, axis: float) -> Arr:
+    other = mirrored(pose, axis)
+    if shape in (_SQUARE, _CIRCLE):  # the same from both sides
+        other[5] = pose[5]
+    return other
+
+
+def _placed(group: list[_Part], shape: int, pose: Arr, size: int, axis: float | None) -> list[Arr]:
+    """A pose for each, from the one that suits them all about its own middle."""
+    poses = [_reflected(shape, pose, 0.0) if m.flipped else pose for m in group]
+    x = _in_line(np.array([m.x / size + p[0] for m, p in zip(group, poses, strict=True)]), axis)
+    y = _in_line(np.array([m.y / size + p[1] for m, p in zip(group, poses, strict=True)]), None)
+    if axis is not None:
+        for i in range(len(x)):
+            other = np.abs(x + x[i] - 2 * axis) < 0.021
+            other &= np.isclose(y, y[i]) & (np.arange(len(x)) > i)
+            if other.any():
+                x[np.argmax(other)] = 2 * axis - x[i]
+    return [np.array([a, b, *p[2:]]) for a, b, p in zip(x, y, poses, strict=True)]
+
+
+def _one_half(group: list[_Part], shape: int, pose: Arr, size: int, axis: float) -> list[Arr]:
+    """Poses for halves that match exactly: one side is kept and drawn again on the other.
+
+    Nothing if something in the middle would not match itself.
+    """
+    sides: list[list[_Part]] = [[], [], []]
+    for m in group:
+        sides[1 + int(np.sign(m.x / size - axis)) * (abs(m.x / size - axis) > 0.011)].append(m)
+    half = max(sides[0], sides[2], key=len)
+    kept = _placed([*half, *sides[1]], shape, pose, size, None)
+    middle = [np.array([axis, *p[1:]]) for p in kept[len(half) :]]
+    for p in middle:
+        there, back = (coverage(shape, q, size) > 0.5 for q in (p, _reflected(shape, p, axis)))
+        if (there != back).mean() > 0.0002:
+            return []
+    return [*(q for p in kept[: len(half)] for q in (p, _reflected(shape, p, axis))), *middle]
+
+
+def with_rows(sheet: Sheet, layers: int, *, match: bool = False) -> Sheet:
     """The sheet with things that repeat as layers of their own, all alike.
 
     A group comes whole or is left to the search, and together they take three eighths of the
-    layers at most.
+    layers at most. With `match` the halves of a mirrored subject stay the same.
     """
-    size = len(sheet.labels)
+    size, axis = len(sheet.labels), sheet.axis
+    match = match and axis is not None
     gaps = np.stack([distance(oklab(sheet.source), c) for c in oklab(sheet.palette)])
     seen = np.where(gaps.min(0) < _CLOSE, gaps.argmin(0), len(sheet.palette)).astype(np.uint8)
-    groups = [g for g in _groups(_parts(seen)) if max(g[0].color, g[0].around) < len(gaps)]
-    groups = sorted([*_groups(_parts(sheet.labels)), *groups], key=len, reverse=True)
+    own = _parts(sheet.labels)
+    found = [own, [p for p in _parts(seen) if max(p.color, p.around) < len(gaps)]]
+    if axis is not None:
+        # Things that lean the other way on the other side are one group too.
+        turned = [
+            [
+                replace(p, stamp=p.stamp[:, ::-1], flipped=True) if p.x > axis * size else p
+                for p in v
+            ]
+            for v in found
+        ]
+        found = turned if match else [*found, *turned]
+    groups = sorted((g for v in found for g in _groups(v)), key=len, reverse=True)
 
     under = (sheet.labels if sheet.under is None else sheet.under).copy()
     labels, marks = sheet.labels.copy(), list(sheet.marks)
     taken, room = np.zeros((size, size), bool), 3 * layers // 8 - len(marks)
     for group in groups:
-        if len(group) > room or any(taken[m.mask].any() for m in group):
+        here = np.any([m.mask for m in group], 0)
+        if (taken & here).any():
             continue
-        found = _one_shape(group, size)
-        if found is None:
+        best = _one_shape(group, size) if len(group) <= room else None
+        if best is None:
+            poses = []
+        elif match and axis is not None:
+            poses = _one_half(group, *best, size, axis)
+        else:
+            poses = _placed(group, *best, size, axis)
+        if best is None or not poses or len(poses) > room:
+            # Nor may a part of the group come alone, on one side of an even subject.
+            taken |= here & (axis is not None and len(group) > room)
             continue
-        shape, pose = found
-        x = _in_line(np.array([m.x / size for m in group]) + pose[0], sheet.axis)
-        y = _in_line(np.array([m.y / size for m in group]) + pose[1], None)
-        if sheet.axis is not None:
-            for i in range(len(x)):
-                twin = np.abs(x + x[i] - 2 * sheet.axis) < 0.021
-                twin &= np.isclose(y, y[i]) & (np.arange(len(x)) > i)
-                if twin.any():
-                    x[np.argmax(twin)] = 2 * sheet.axis - x[i]
-        for member, a, b in zip(group, x, y, strict=True):
-            near = cv2.dilate(member.mask.astype(np.uint8), np.ones((9, 9), np.uint8)) > 0
-            taken |= near
-            for page in (under, labels):
-                page[member.mask | (near & (page == member.color))] = member.around
-            marks.append((shape, np.array([a, b, *pose[2:]]), member.color))
-        room -= len(group)
+        cover = np.any([coverage(best[0], p, size) > 0.5 for p in poses], 0)
+        if any(p.color != group[0].color and cover[p.mask].mean() > 0.5 for p in own):
+            continue  # it would hide what lies on it
+        if match and axis is not None:
+            columns = np.round(2 * axis * size - 1 - np.arange(size)).astype(int)
+            here |= here[:, columns.clip(0, size - 1)] & ((columns >= 0) & (columns < size))
+        near = cv2.dilate(here.astype(np.uint8), np.ones((9, 9), np.uint8)) > 0
+        taken |= near
+        for page in (under, labels):
+            page[here | (near & (page == group[0].color))] = group[0].around
+        marks += [(best[0], p, group[0].color) for p in poses]
+        room -= len(poses)
     if len(marks) == len(sheet.marks):
         return sheet
     for shape, pose, color in marks:

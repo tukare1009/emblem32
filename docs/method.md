@@ -50,7 +50,8 @@ or more small parts of one color on one ground that match when laid on each othe
 first, in the plan and in the picture itself, where a plan may have melted them together. One
 shape, size and turn is fitted to their average: a bar for small long things and a circle for
 small compact ones, unless another shape is clearly better. Those nearly in line are put in line,
-and steps that are nearly even are made even. Each is a layer set aside before the search. A
+and steps that are nearly even are made even, as long as nothing moves by more than about a
+tenth of a grid cell; a slope or an arc stays one. Each is a layer set aside before the search. A
 group comes whole or not at all, and groups take at most three eighths of the layers, with the
 details half.
 

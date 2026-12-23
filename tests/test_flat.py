@@ -838,8 +838,12 @@ def board(*things: tuple[str, float, float, float, float], ink: str = "#f4f1de")
             draw.rectangle(box, fill=ink)
         elif kind == "dot":
             draw.ellipse(box, fill=ink)
-        else:
+        elif kind == "wedge":
             draw.polygon([(box[0], box[1]), (box[2], box[1]), (x * big, box[3])], fill=ink)
+        else:  # a bar that leans to the "left" or the "right"
+            lean = 0.03 * big * (1 if kind == "right" else -1)
+            low = [(box[2] - lean, box[3]), (box[0] - lean, box[3])]
+            draw.polygon([(box[0] + lean, box[1]), (box[2] + lean, box[1]), *low], fill=ink)
     source = np.asarray(image.resize((SIZE, SIZE), Image.Resampling.LANCZOS))
     labels = (source[..., 0] > 140).astype(np.uint8)
     return Sheet(labels, np.array([[38.0, 70, 83], [244, 241, 222]]), source)
@@ -897,3 +901,55 @@ def test_rows_and_details_leave_half_the_layers_for_the_rest() -> None:
     plan = with_rows(replace(full, labels=labels), 32)
     assert len(plan.marks) == 12
     assert len(with_dots(plan, 32).marks) <= 16
+
+
+def test_nothing_is_moved_far_to_stand_in_line() -> None:
+    row = [0.0875 + 0.075 * i for i in range(12)]
+    marks = with_rows(board(*(("bar", x, 0.5, 0.02, 0.04) for x in row)), 32).marks
+    assert np.allclose(sorted(p[0] for _, p, _ in marks), row, atol=0.013)
+    slope = [0.4 + 0.009 * i for i in range(12)]
+    things = [("bar", x, y, 0.02, 0.04) for x, y in zip(row, slope, strict=True)]
+    marks = with_rows(board(*things), 32).marks
+    assert np.allclose(sorted(p[1] for _, p, _ in marks), slope, atol=0.013)
+
+
+def test_things_that_lean_both_ways_come_on_both_sides_or_not_at_all() -> None:
+    def pair(n: int) -> Sheet:
+        left = [("left", 0.08 + 0.055 * i, 0.5, 0.012, 0.05) for i in range(n)]
+        right = [("right", 1 - x, y, w, h) for _, x, y, w, h in left]
+        return replace(board(*left, *right), axis=0.5)
+
+    for match in (False, True):
+        sheet = with_rows(pair(4), 32, match=match)
+        assert len(sheet.marks) == 8
+        labels = sheet.picture(SIZE)[..., 0] > 140
+        assert (labels != labels[:, ::-1]).mean() < 0.001
+        assert not with_rows(pair(7), 32, match=match).marks
+
+
+def test_matching_halves_match_even_if_the_picture_does_not() -> None:
+    plan = board(*(("bar", x, 0.5, 0.02, 0.04) for x in (0.15, 0.25, 0.35, 0.65)))
+    plan = replace(plan, axis=0.5)
+    assert len(with_rows(plan, 32).marks) == 4
+    x = sorted(p[0] for _, p, _ in with_rows(plan, 32, match=True).marks)
+    assert np.allclose(x, [0.15, 0.25, 0.35, 0.65, 0.75, 0.85])
+
+
+def test_a_row_does_not_hide_what_lies_on_it() -> None:
+    row = (0.2, 0.4, 0.6, 0.8)
+    tiles = board(*(("bar", x, 0.5, 0.04, 0.04) for x in row))
+    pips = board(*(("bar", x, 0.5, 0.013, 0.013) for x in row)).labels > 0
+    source = tiles.source.copy()
+    source[pips] = (180, 30, 30)
+    labels = np.where(pips, 2, tiles.labels).astype(np.uint8)
+    plan = Sheet(labels, np.vstack([tiles.palette, [180.0, 30, 30]]), source)
+    sheet = with_rows(plan, 32)
+    assert len(sheet.marks) == 4 and (sheet.labels[pips] == 2).mean() > 0.8
+
+
+def test_the_plan_of_a_picture_has_its_rows() -> None:
+    row = board(*(("bar", x, 0.5, 0.02, 0.05) for x in (0.2, 0.4, 0.6, 0.8))).source
+    image = cv2.resize(row, (512, 512), interpolation=cv2.INTER_CUBIC)
+    settings = replace(QUICK, kind="drawing")
+    assert len(build.make_sheet(image, settings)[0].marks) == 4
+    assert not build.make_sheet(image, replace(settings, detail=0.1))[0].marks
