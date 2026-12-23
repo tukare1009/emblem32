@@ -1,6 +1,6 @@
 [project]
 name = "emblem32"
-version = "0.3.2"
+version = "0.3.3"
 description = "Rebuild an image as at most 32 emblem-editor shapes, with a layer-by-layer guide for copying it by hand."
 readme = "README.md"
 requires-python = ">=3.12"

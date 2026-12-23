@@ -1,0 +1,217 @@
+{
+ "pair_01": {
+  "picture": "piano",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_02": {
+  "picture": "comb",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_03": {
+  "picture": "caterpillar",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_04": {
+  "picture": "leopard",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_05": {
+  "picture": "basket",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_06": {
+  "picture": "boar",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_07": {
+  "picture": "gloves",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_08": {
+  "picture": "fireengine",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_09": {
+  "picture": "boar",
+  "A": "clean",
+  "B": "slivers"
+ },
+ "pair_10": {
+  "picture": "giraffe",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_11": {
+  "picture": "fireengine",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_12": {
+  "picture": "hotel",
+  "A": "same",
+  "B": "same"
+ },
+ "pair_13": {
+  "picture": "grapes",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_14": {
+  "picture": "caterpillar",
+  "A": "slivers",
+  "B": "clean"
+ },
+ "pair_15": {
+  "picture": "abacus",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_16": {
+  "picture": "giraffe",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_17": {
+  "picture": "hotel",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_18": {
+  "picture": "caterpillar",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_19": {
+  "picture": "lizard",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_20": {
+  "picture": "basket",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_21": {
+  "picture": "corn",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_22": {
+  "picture": "accordion",
+  "A": "slivers",
+  "B": "clean"
+ },
+ "pair_23": {
+  "picture": "accordion",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_24": {
+  "picture": "boar",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_25": {
+  "picture": "abacus",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_26": {
+  "picture": "ship",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_27": {
+  "picture": "burger",
+  "A": "same",
+  "B": "same"
+ },
+ "pair_28": {
+  "picture": "corn",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_29": {
+  "picture": "basket",
+  "A": "slivers",
+  "B": "clean"
+ },
+ "pair_30": {
+  "picture": "piano",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_31": {
+  "picture": "comb",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_32": {
+  "picture": "taxi",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_33": {
+  "picture": "hotel",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_34": {
+  "picture": "lizard",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_35": {
+  "picture": "accordion",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_36": {
+  "picture": "ship",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_37": {
+  "picture": "burger",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_38": {
+  "picture": "gloves",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_39": {
+  "picture": "gloves",
+  "A": "same",
+  "B": "same"
+ },
+ "pair_40": {
+  "picture": "grapes",
+  "A": "new",
+  "B": "old"
+ },
+ "pair_41": {
+  "picture": "taxi",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_42": {
+  "picture": "leopard",
+  "A": "old",
+  "B": "new"
+ },
+ "pair_43": {
+  "picture": "burger",
+  "A": "new",
+  "B": "old"
+ }
+}

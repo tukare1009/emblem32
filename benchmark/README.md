@@ -100,9 +100,23 @@ while building the step. Of the drawings on this page the cat, the owl and the r
 difference, for better and worse, is not the details themselves. The tractor, the butterfly
 and the nesting doll lost both questions. The verdicts are in `dots-*`; the pictures are not stored here.
 
+### Things that repeat (0.3.3)
+
+The same engine with and without the step that draws like things alike, everything else equal,
+on 18 more Noto Emoji drawings prepared the same way. Out of 78 picked by name for things that
+repeat, before looking at any, these are the ones the step changes. The code was fixed before they were built.
+
+| Pictures | Looks more drawn | Preferred for use | Controls |
+|---|---|---|---|
+| 18 | 14 to 4 (p = 0.031) | 15 to 3 (p = 0.008) | 7 of 7 right |
+
+The bar was again two thirds on both questions. The basket, the boar and the leopard lost both;
+the abacus was preferred for use but looked less drawn. On this page the owl, the skull, the robot
+and the castle change; they were used while building the step. The verdicts are in `rows-*`.
+
 What to keep in mind:
 
-- The judges were six runs of a language model, one for the second table and one for each row
+- The judges were seven runs of a language model, one for the second table and one for each row
   of the others, each new to the work. No person has judged these yet.
 - They could not see which was which, but the two styles are easy to tell apart, and they
   recognized a picture when it came again the other way round. So the verdicts say which style
