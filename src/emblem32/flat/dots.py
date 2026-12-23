@@ -124,7 +124,7 @@ def with_dots(sheet: Sheet, layers: int, *, colors: int = 0, match: bool = False
     Like ones at one height, as in a pair of eyes, come together or not at all. `colors` is
     the most there may be, or 0. With `match` the halves of a mirrored subject stay the same.
     """
-    size, most = len(sheet.labels), min(_MOST, layers // 4)
+    size, most = len(sheet.labels), min(_MOST, layers // 4, layers // 2 - len(sheet.marks))
     palette, marks = sheet.palette, list[tuple[int, Arr, int]]()
     left = _find(sheet)
     while left:

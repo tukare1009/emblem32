@@ -24,6 +24,7 @@ from .outline import coverage
 from .photo import photo_sheet
 from .portrait import portrait_sheet
 from .poster import best_poster, poster_sheet, value
+from .rows import with_rows
 from .sheet import SIZE, Arr, Sheet, drawn_sheet
 from .smooth import smooth
 from .subject import Box, find_subject
@@ -210,6 +211,7 @@ def make_sheet(image: Arr, settings: Settings) -> tuple[Sheet, str]:
         sheet = replace(fit_budget(sheet, budget, focus), focus=focus)
     sheet = center(sheet)
     if kind == "drawing" and settings.detail >= _BOLD:
+        sheet = with_rows(sheet, settings.layers)
         sheet = with_dots(
             sheet, settings.layers, colors=settings.colors, match=settings.mirror is True
         )
