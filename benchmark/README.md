@@ -105,6 +105,8 @@ and the nesting doll lost both questions. The verdicts are in `dots-*`; the pict
 The same engine with and without the step that draws like things alike, everything else equal,
 on 18 more Noto Emoji drawings prepared the same way. Out of 78 picked by name for things that
 repeat, before looking at any, these are the ones the step changes. The code was fixed before they were built.
+A review then found faults in it, such as long rows pushed off their places. Mending them changed four
+of the 18, so a new judge saw the whole set again; the table is that second run, and the first had come out the same.
 
 | Pictures | Looks more drawn | Preferred for use | Controls |
 |---|---|---|---|
@@ -116,7 +118,7 @@ and the castle change; they were used while building the step. The verdicts are 
 
 What to keep in mind:
 
-- The judges were seven runs of a language model, one for the second table and one for each row
+- The judges were seven runs of a language model, not counting repeats, one for the second table and one for each row
   of the others, each new to the work. No person has judged these yet.
 - They could not see which was which, but the two styles are easy to tell apart, and they
   recognized a picture when it came again the other way round. So the verdicts say which style
