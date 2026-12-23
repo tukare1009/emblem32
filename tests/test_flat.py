@@ -22,6 +22,7 @@ from emblem32.flat.dots import with_dots
 from emblem32.flat.draw import render, svg
 from emblem32.flat.guide import cells, page, steps, text
 from emblem32.flat.outline import coverage, walk
+from emblem32.flat.rows import with_rows
 from emblem32.flat.sheet import SIZE, Arr, Sheet, drawn_sheet, fill, find_eyes, regions_of
 from emblem32.flat.smooth import DISC, nicks, smooth, spared
 from emblem32.layers import MAX_LAYERS, Layer
@@ -824,3 +825,75 @@ def test_the_emblem_has_the_details_unless_it_is_to_be_bold() -> None:
     assert len(made.sheet.marks) == 2 and len(made.layers) <= 12
     assert oklab(render(made.layers, SIZE))[round(0.2 * SIZE), round(0.2 * SIZE), 0] > 0.9
     assert not build.make_sheet(np.asarray(image), replace(settings, detail=0.1))[0].marks
+
+
+def board(*things: tuple[str, float, float, float, float], ink: str = "#f4f1de") -> Sheet:
+    """Things on a plain ground, as a plan: kind, middle, half width and half height."""
+    big = SIZE * 8
+    image = Image.new("RGB", (big, big), "#264653")
+    draw = ImageDraw.Draw(image)
+    for kind, x, y, w, h in things:
+        box = [v * big for v in (x - w, y - h, x + w, y + h)]
+        if kind == "bar":
+            draw.rectangle(box, fill=ink)
+        elif kind == "dot":
+            draw.ellipse(box, fill=ink)
+        else:
+            draw.polygon([(box[0], box[1]), (box[2], box[1]), (x * big, box[3])], fill=ink)
+    source = np.asarray(image.resize((SIZE, SIZE), Image.Resampling.LANCZOS))
+    labels = (source[..., 0] > 140).astype(np.uint8)
+    return Sheet(labels, np.array([[38.0, 70, 83], [244, 241, 222]]), source)
+
+
+def test_nine_of_a_kind_get_one_shape_and_stand_in_line() -> None:
+    jitter = iter((0.003, -0.002, 0.0, 0.002, -0.003, 0.001, 0.0, 0.003, -0.001))
+    spots = [(x, y) for y in (0.3, 0.45, 0.6) for x in (0.35, 0.5, 0.65)]
+    sheet = with_rows(board(*(("wedge", x + next(jitter), y, 0.03, 0.025) for x, y in spots)), 32)
+    assert len(sheet.marks) == 9
+    assert len({(shape, *pose[2:], color) for shape, pose, color in sheet.marks}) == 1
+    assert len({p[0] for _, p, _ in sheet.marks}) == len({p[1] for _, p, _ in sheet.marks}) == 3
+    assert not sheet.without_marks().labels.any()
+
+
+def test_small_long_things_are_bars_and_small_round_ones_are_dots() -> None:
+    row = (0.3, 0.4, 0.5, 0.6)
+    bars = with_rows(board(*(("bar", x, 0.5, 0.007, 0.06) for x in row)), 32).marks
+    assert {SHAPE_IDS[shape] for shape, _, _ in bars} == {"square-full"} and len(bars) == 4
+    dots = with_rows(board(*(("dot", x, 0.5, 0.017, 0.017) for x in row)), 32).marks
+    assert {SHAPE_IDS[shape] for shape, _, _ in dots} == {"full-circle"} and len(dots) == 4
+
+
+def test_even_steps_are_exactly_even_about_the_axis() -> None:
+    row = (0.352, 0.424, 0.5, 0.578, 0.648)
+    plan = replace(board(*(("bar", x, 0.5, 0.02, 0.04) for x in row)), axis=0.5)
+    x = sorted(p[0] for _, p, _ in with_rows(plan, 32).marks)
+    assert np.allclose(np.diff(x), x[1] - x[0]) and x[0] + x[-1] == pytest.approx(1)
+
+
+def test_things_the_plan_has_melted_together_are_found_in_the_picture() -> None:
+    whole = board(*(("bar", x, 0.5, 0.025, 0.04) for x in (0.4, 0.465, 0.53, 0.595)))
+    labels = whole.labels.copy()
+    row = labels.any(1)
+    labels[row, labels.any(0).argmax() : SIZE - labels.any(0)[::-1].argmax()] = 1
+    sheet = with_rows(replace(whole, labels=labels), 32)
+    assert len(sheet.marks) == 4
+    assert not sheet.without_marks().labels.any()
+
+
+def test_a_group_is_left_alone_unless_it_is_three_alike_and_fits() -> None:
+    row = [("bar", x, 0.5, 0.02, 0.04) for x in (0.3, 0.4, 0.5, 0.6)]
+    assert not with_rows(board(*row[:2]), 32).marks
+    assert not with_rows(board(*row), 8).marks
+    mixed = [row[0], ("dot", 0.4, 0.5, 0.012, 0.012), ("wedge", 0.55, 0.5, 0.035, 0.03)]
+    assert not with_rows(board(*mixed), 32).marks
+
+
+def test_rows_and_details_leave_half_the_layers_for_the_rest() -> None:
+    row = [("bar", 0.1 + 0.075 * i, 0.5, 0.02, 0.04) for i in range(12)]
+    stars = [("dot", 0.1 + 0.15 * i, 0.1 + 0.03 * i, 0.007 + 0.0012 * i, 0.0) for i in range(6)]
+    full = board(*row, *((k, x, y, r, r) for k, x, y, r, _ in stars))
+    labels = full.labels.copy()
+    labels[: SIZE // 3] = 0
+    plan = with_rows(replace(full, labels=labels), 32)
+    assert len(plan.marks) == 12
+    assert len(with_dots(plan, 32).marks) <= 16
