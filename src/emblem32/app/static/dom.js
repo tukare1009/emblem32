@@ -26,7 +26,7 @@ export async function ask(method, path, body, headers = {}) {
       body: body === undefined || body instanceof Blob ? body : JSON.stringify(body),
     });
   } catch {
-    throw new Error("The app is not answering. Check that emblem32 is still running on the computer.");
+    throw Object.assign(new Error("The app is not answering. Check that emblem32 is still running on the computer."), { away: true });
   }
   const value = await reply.json().catch(() => ({}));
   if (!reply.ok) throw new Error(value.error ?? `The app answered with an error (${reply.status}).`);

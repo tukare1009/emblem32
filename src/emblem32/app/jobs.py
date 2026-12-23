@@ -5,6 +5,7 @@ import secrets
 import threading
 import time
 from collections.abc import Iterator
+from concurrent.futures import Future
 from contextlib import suppress
 from dataclasses import dataclass, field
 from typing import Any
@@ -12,6 +13,7 @@ from typing import Any
 from PIL import Image
 
 from ..flat import Settings, draw_emblem, warm_up
+from ..flat.build import Seen, look_at
 from ..flat.guide import steps
 from ..layers import Layer
 from .store import Json, Store, pack
@@ -59,29 +61,67 @@ class Job:
                 return
 
 
+class Busy(Exception):
+    """A build is under way."""
+
+
+@dataclass
+class _Draft:
+    picture: Image.Image
+    settings: Settings
+    result: Future[Seen] = field(default_factory=Future)
+
+    def run(self) -> None:
+        if not self.result.set_running_or_notify_cancel():
+            return  # nobody is waiting any more
+        try:
+            self.result.set_result(look_at(self.picture, self.settings))
+        except Exception as error:  # it belongs to whoever is waiting
+            self.result.set_exception(error)
+
+
 class Builder:
     def __init__(self, store: Store) -> None:
         self.store = store
         self.jobs: dict[str, Job] = {}
-        self._waiting: queue.Queue[Job] = queue.Queue()
+        self._waiting: queue.Queue[Job | _Draft] = queue.Queue()
         self.warm = threading.Event()
+        self._order = threading.Lock()  # so that no draft can slip in behind a build
         threading.Thread(target=self._work, daemon=True, name="emblem32-builder").start()
 
     def add(self, job: Job) -> Job:
-        for old in [j for j in self.jobs.values() if j.over][:-20]:
-            del self.jobs[old.id]
-        self.jobs[job.id] = job
         if not self.warm.is_set():
             job.tell(state="warming")
-        self._waiting.put(job)
+        with self._order:
+            for old in [j for j in self.jobs.values() if j.over][:-20]:
+                del self.jobs[old.id]
+            self.jobs[job.id] = job
+            self._waiting.put(job)
         return job
+
+    def look(self, picture: Image.Image, settings: Settings, patience: float = 90.0) -> Seen:
+        """What a build would aim for. The engine does one thing at a time, so not during one."""
+        draft = _Draft(picture, settings)
+        with self._order:
+            if any(not j.over for j in self.jobs.values()):
+                raise Busy
+            self._waiting.put(draft)
+        try:
+            return draft.result.result(patience)
+        except TimeoutError:
+            draft.result.cancel()
+            raise Busy from None
 
     def _work(self) -> None:
         with suppress(Exception):  # whatever is wrong, a build will say so where it can be read
             warm_up()  # so that the first person to press build does not wait for the compiler
         self.warm.set()
         while True:
-            self._run(self._waiting.get())
+            task = self._waiting.get()
+            if isinstance(task, _Draft):
+                task.run()
+            else:
+                self._run(task)
 
     def _run(self, job: Job) -> None:
         def on_step(done: float, layers: list[Layer]) -> None:

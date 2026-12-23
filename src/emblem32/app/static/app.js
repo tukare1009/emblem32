@@ -1,5 +1,5 @@
 import { $, ask, clamp, h, s, say } from "./dom.js";
-import { cells, dial, emblem, grid, picture, rgb, rulers, setShapes, shapeAlone, shapeName, shapePlain, table } from "./draw.js";
+import { cells, dial, emblem, grid, grips, handles, lay, layerPath, lie, picture, rgb, rulers, setShapes, shapeAlone, shapeHalf, shapeName, shapePlain, table } from "./draw.js";
 
 const SCREENS = ["picture", "emblem", "guide"];
 const START = { layers: 32, colors: 0, detail: 0.5, kind: "auto", style: "clean", palette: "ember", mustache: null, mirror: null, spots: [], box: null };
@@ -16,15 +16,22 @@ const app = {
   tool: "crop",
   build: null, // news of the build under way
   edit: null, // changed layers not saved yet
+  live: null, // layers in the middle of a change: a drag, a color being picked, a poster looked at
+  drop: null, // calls off the drag that is under way
+  look: null, // what the engine sees in the picture as it is framed now
   undo: [],
   compare: "none", // or "picture", or a version number
   split: 0.5,
+  peel: 0.5, // how much of the square shows the picture, the rest shows the draft
   grid: localStorage.getItem("grid") === "on",
   letters: localStorage.getItem("letters") !== "off", // single-letter keys
 };
 
 const version = () => app.entry?.versions.find((v) => v.number === app.number) ?? null;
-const layersNow = () => (app.build && app.screen === "emblem" ? app.build.layers : (app.edit ?? version()?.layers)) ?? [];
+const settled = () => app.edit ?? version()?.layers ?? [];
+const layersNow = () => (app.build && app.screen === "emblem" ? app.build.layers : (app.live ?? settled())) ?? [];
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+const mouse = (e) => e.pointerType === "mouse";
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const narrow = () => innerWidth <= 820;
 
@@ -44,8 +51,9 @@ function go(screen, id = app.entry?.id) {
 }
 
 const arrive = attempt(async () => {
+  app.drop?.();
   // Leaving keeps the change, as a version of its own. If that fails, stay with it.
-  if (!(await saveEdit())) return history.replaceState(null, "", `#/${app.entry.id}/emblem`);
+  if (!(await saveAll())) return history.replaceState(null, "", `#/${app.entry.id}/emblem`);
   const [, id, screen] = location.hash.split("/");
   if (!id) {
     app.entry = app.build = app.edit = null;
@@ -63,16 +71,30 @@ const arrive = attempt(async () => {
   app.screen = app.entry && SCREENS.includes(screen) ? screen : "picture";
   if (app.screen !== "picture" && !version() && !(app.screen === "emblem" && app.build)) app.screen = "picture";
   if (app.screen === "guide") app.step = firstToDo();
-  document.title = app.entry ? `${app.entry.name} · emblem32` : "emblem32";
-  draw();
+  app.live = app.peek = null;
+  title();
+  await crossfade(draw);
+  if (app.screen === "guide") perform();
   $("#main").focus({ preventScroll: true });
   if (narrow()) scrollTo(0, 0);
 });
 
+const title = () => (document.title = [app.build && howFar(), app.entry?.name, "emblem32"].filter(Boolean).join(" \u00b7 "));
+
+/** From one screen to the next the square stays, and what is in it changes over. */
+async function crossfade(paint) {
+  if (!document.startViewTransition || calm.matches || document.hidden || !$("#stage")) return paint();
+  const change = document.startViewTransition(paint);
+  change.ready.catch(() => {});
+  change.finished.catch(() => {});
+  setTimeout(() => change.skipTransition(), 300); // a browser short of frames must not hold up the page
+  await change.updateCallbackDone;
+}
+
 const refresh = async () => (app.state = await ask("GET", "/api/state"));
 
 function open(entry) {
-  Object.assign(app, { entry, edit: null, undo: [], held: 0, before: 0, compare: "none", build: null, failed: "", tool: "crop" });
+  Object.assign(app, { entry, edit: null, live: null, look: null, undo: [], held: 0, before: 0, compare: "none", build: null, failed: "", tool: "crop" });
   const last = entry.versions.at(-1);
   app.number = last?.number ?? 0;
   app.asked = structuredClone({ ...START, crop: null, ...(last?.asked ?? {}) });
@@ -88,12 +110,15 @@ function firstToDo() {
 
 // Building
 
+/** The settings on the table, as the engine wants them. */
+const wish = () => ({
+  ...app.asked, colors: app.asked.colors < 2 ? 0 : app.asked.colors, box: boxCounts() ? app.asked.box : null,
+  kind: isArt() ? "face" : app.asked.kind,
+});
+
 const start = attempt(async (effort) => {
-  if (!(await saveEdit())) return;
-  const { job } = await ask("POST", `/api/emblems/${app.entry.id}/build`, {
-    ...app.asked, colors: app.asked.colors < 2 ? 0 : app.asked.colors, box: boxCounts() ? app.asked.box : null, effort,
-    kind: isArt() ? "face" : app.asked.kind,
-  });
+  if (!(await saveAll())) return;
+  const { job } = await ask("POST", `/api/emblems/${app.entry.id}/build`, { ...wish(), effort });
   Object.assign(app, { edit: null, undo: [], held: 0, compare: "none" });
   follow(job);
   go("emblem");
@@ -110,6 +135,7 @@ function follow(job) {
     if (over) news.close();
     if (app.entry?.id !== id) return;
     app.build = over ? null : now;
+    title();
     if (!over) {
       if (app.screen === "emblem") progress();
       return;
@@ -121,11 +147,14 @@ function follow(job) {
       fresh.versions = fresh.versions.map((v) => app.entry.versions.find((old) => old.number === v.number) ?? v);
       app.entry = fresh;
       if (app.screen !== "guide") app.number = now.version;
+      app.fresh = app.screen === "emblem";
       say(`Version ${now.version} is ready: ${plural(now.layers.length, "layer")}.`);
     } else if (now.state === "failed") say(app.failed = now.error);
     else say("Stopped. Nothing was saved.");
     if (app.screen === "emblem" && !version()) return go("picture");
     draw();
+    if (app.fresh) assemble();
+    app.fresh = false;
   });
   news.onerror = () => {
     news.close();
@@ -182,8 +211,25 @@ addEventListener("paste", (e) => take(e.clipboardData.files[0]));
 
 const LEFT = { picture: "emblems", emblem: "versions", guide: "colors" };
 
+// Drawing everything anew takes away what is under the pointer, so it waits until that is let go.
+let pressed = false, due = false;
+addEventListener("pointerdown", () => (pressed = true), true);
+const released = () => setTimeout(() => { // after the click that comes of it
+  pressed = false;
+  if (due) draw();
+});
+addEventListener("pointerup", released, true);
+addEventListener("pointercancel", released, true);
+addEventListener("pointermove", (e) => pressed && !e.buttons && released(), true); // it was let go outside the window
+const drawSoon = () => (pressed ? (due = true) : setTimeout(draw)); // Tab leaves a field after it reports its change
+
 function draw() {
-  document.body.className = app.screen === "guide" ? "guiding" : app.entry ? app.screen : "home";
+  if (app.drop) return (due = true);
+  due = false;
+  app.live = null;
+  const place = app.screen === "guide" ? "guiding" : app.entry ? app.screen : "home";
+  const kept = document.body.className === place ? [".table", ".panel", ".side"].map((c) => [c, $(c)?.scrollTop]) : [];
+  document.body.className = place;
   const focused = document.activeElement, active = focused?.id, inside = $("#main").contains(focused) || strip.contains(focused);
   drawTop();
   const [side, panel] = app.entry
@@ -196,6 +242,7 @@ function draw() {
   placeStrip();
   drawStage();
   drawStrip();
+  kept.forEach(([c, top]) => top && ($(c).scrollTop = top));
   watcher.disconnect();
   watcher.observe($("#stage"));
   const same = active && document.getElementById(active);
@@ -251,25 +298,145 @@ const square = (side) => {
 function drawStage() {
   const stage = $("#stage"), side = (width = stage.clientWidth);
   if (!side) return;
+  app.hinted = 0;
   if (app.compare === "none" || app.screen !== "emblem") stage.onclick = null;
+  stage.onpointerdown = stage.onpointermove = stage.onpointerleave = null;
   stage.removeAttribute("role");
   stage.removeAttribute("aria-label");
-  if (!app.entry) return stage.replaceChildren(rulers(side), emptySquare(side));
+  stage.classList.remove("holding");
+  if (!app.entry) return stage.replaceChildren(rulers(side), app.peek ? picture(side, app.peek) : emptySquare(side));
   if (app.screen === "picture") return pictureStage(stage, side);
   const guide = app.screen === "guide", all = layersNow();
   const held = all[(guide ? app.step : app.held) - 1];
+  if (app.build && !guide) {
+    // The shapes glide to where the engine moved them; the first ones land on the picture itself.
+    const laid = stage.querySelector(".laid");
+    if (laid && all.length && stage.dataset.side === String(side)) return lay(laid, all);
+    stage.dataset.side = side;
+    return stage.replaceChildren(rulers(side), all.length ? picture(side, all) : h("div", { class: "window", style: square(side) }, sourceImage(table(side).size)));
+  }
+  delete stage.dataset.side;
   const comparing = !guide && !app.build && app.compare !== "none";
   const [over, handle] = comparing ? comparison(side) : [];
   stage.replaceChildren(...[
     rulers(side, held), picture(side, guide ? all.slice(0, app.step) : all, held), over,
-    (app.grid || held) && grid(side, held), handle,
+    (app.grid || held) && grid(side, held), handle, held && !guide && !comparing && handles(side, held),
   ].filter(Boolean));
   if (!comparing) {
     stage.setAttribute("role", "img");
     stage.setAttribute("aria-label", guide ? `the emblem up to layer ${app.step}` : `the emblem, ${plural(all.length, "layer")}`);
   }
-  if (!guide && !app.build && !comparing) stage.onclick = (e) => pickAt(e, side);
+  if (guide || comparing) return;
+  stage.classList.toggle("holding", Boolean(held));
+  stage.onpointerdown = (e) => takeUp(e, side);
+  stage.onpointermove = (e) => mouse(e) && !e.buttons && hint(Math.max(topAt(e, side), 1) === 1 ? 0 : topAt(e, side));
+  stage.onpointerleave = () => hint(0);
 }
+
+/** Put the emblem together before one's eyes, from the bottom layer up. */
+function assemble() {
+  if (calm.matches) return;
+  const slots = $("#strip").querySelectorAll(".slot:not(.free)");
+  layersNow().forEach((v, i) => {
+    const how = { delay: i * 45, duration: 180, easing: "ease-out", fill: "backwards" }, at = lie(v);
+    $("#stage").querySelectorAll(".piece")[i]?.animate([{ opacity: 0, transform: `${at} scale(1.3)` }, { opacity: 1, transform: at }], how);
+    slots[i]?.animate([{ opacity: 0.15 }, { opacity: 1 }], how);
+  });
+}
+
+/** Show which layer is meant, on the table and in the strip, without taking it up. */
+function hint(n) {
+  if (n === app.hinted) return;
+  app.hinted = n;
+  document.querySelectorAll(".hint").forEach((e) => (e.matches(".slot") ? e.classList.remove("hint") : e.remove()));
+  const v = layersNow()[n - 1], laid = $("#stage .laid");
+  if (!v || !laid || n === app.held) return;
+  document.getElementById(`slot-${n}`)?.classList.add("hint");
+  laid.append(layerPath(v, { fill: "none", class: "held hint" }), layerPath(v, { fill: "none", class: "held top hint" }));
+}
+
+// The layer in the hand
+
+const toTable = (e, side) => {
+  const box = $("#stage").getBoundingClientRect(), { m, size } = table(side);
+  return [(e.clientX - box.left - m) / size, (e.clientY - box.top - m) / size];
+};
+
+/** A hundredth of the square, as the engine places things; the center line holds on a little. */
+const snap = (v) => (Math.abs(v - 0.5) < 0.012 ? 0.5 : Math.round(v * 100) / 100);
+const degrees = (turn, step = 1) => (Math.round((turn * 180) / Math.PI / step) * step * Math.PI) / 180;
+
+function takeUp(e, side) {
+  if (e.button || !e.isPrimary) return;
+  const stage = $("#stage"), n = app.held, start = toTable(e, side), size = table(side).size;
+  let v = settled()[n - 1];
+  const box = stage.getBoundingClientRect(), near = (g) => Math.hypot(e.clientX - box.left - g.at[0], e.clientY - box.top - g.at[1]);
+  const grip = v && grips(side, v).filter((g) => near(g) < (mouse(e) ? 12 : 24)).sort((a, b) => near(a) - near(b))[0];
+  const under = topAt(e, side), does = grip?.does ?? (v && under === n && grips(side, v).length ? "move" : null);
+  let moved = false;
+  hint(0);
+  stage.setPointerCapture(e.pointerId);
+  stage.onpointermove = (now) => {
+    if (now.pointerId !== e.pointerId) return;
+    const [x, y] = toTable(now, side);
+    if (!moved) v = settled()[n - 1]; // a number that was being typed counts from when its field is left
+    moved ||= Math.hypot(x - start[0], y - start[1]) * size > 4;
+    if (!moved || !does) return;
+    const next = { ...v };
+    if (does === "move") Object.assign(next, { cx: snap(clamp(v.cx + x - start[0], -0.2, 1.2)), cy: snap(clamp(v.cy + y - start[1], -0.2, 1.2)) });
+    else if (does === "turn") next.theta = degrees(Math.atan2(y - v.cy, x - v.cx) - (grip.y * Math.PI) / 2, now.shiftKey ? 15 : 1);
+    else {
+      const c = Math.cos(v.theta), s_ = Math.sin(v.theta), dx = x - v.cx, dy = y - v.cy, pad = 7 / size;
+      const wide = clamp(Math.abs(dx * c + dy * s_) - pad, 0.01, 0.8), tall = clamp(Math.abs(dy * c - dx * s_) - pad, 0.01, 0.8);
+      const both = Math.max(wide / v.sx, tall / v.sy);
+      if (grip.x) next.sx = Math.max(0.01, Math.round((now.shiftKey && grip.y ? v.sx * both : wide) * 100) / 100);
+      if (grip.y) next.sy = Math.max(0.01, Math.round((now.shiftKey && grip.x ? v.sy * both : tall) * 100) / 100);
+    }
+    preview(settled().map((w, i) => (i === n - 1 ? next : w)));
+  };
+  const end = (up) => {
+    stage.onpointermove = stage.onpointerup = stage.onpointercancel = app.drop = null;
+    if (up && moved && does && app.live) return change(app.live);
+    if (up && !moved && !grip) return hold(under <= 1 || under === n ? 0 : under);
+    draw();
+  };
+  app.drop = () => end(false);
+  stage.onpointerup = (now) => now.pointerId === e.pointerId && end(true);
+  stage.onpointercancel = (now) => now.pointerId === e.pointerId && end(false);
+}
+
+/** Show layers as they would be, without keeping them. */
+function preview(layers) {
+  app.live = layers;
+  const moving = $("#stage").onpointermove, up = $("#stage").onpointerup, cancel = $("#stage").onpointercancel;
+  drawStage();
+  if (up) Object.assign($("#stage"), { onpointermove: moving, onpointerup: up, onpointercancel: cancel });
+  drawStrip();
+  const v = layersNow()[app.held - 1];
+  if (v) for (const [name, , get] of PLACES) document.getElementById(`at-${name}`).value = get(v);
+}
+
+// What can be typed about the layer in the hand, in the game's grid cells.
+const tenth = (v) => (Math.round(v * 10) / 10 + 0).toFixed(1);
+const PLACES = [
+  ["right", 0.1, (v) => tenth((v.cx - 0.5) * 10), (x) => ({ cx: 0.5 + clamp(x, -7, 7) / 10 })],
+  ["up", 0.1, (v) => tenth((0.5 - v.cy) * 10), (y) => ({ cy: 0.5 - clamp(y, -7, 7) / 10 })],
+  ["turn", 1, (v) => String(Math.round((((v.theta * 180) / Math.PI + 540) % 360) - 180)), (d) => ({ theta: ((d % 360) * Math.PI) / 180 })],
+  ["wide", 0.2, (v) => tenth(v.sx * 20), (w) => ({ sx: clamp(w, 0.2, 16) / 20 })],
+  ["high", 0.2, (v) => tenth(v.sy * 20), (t) => ({ sy: clamp(t, 0.2, 16) / 20 })],
+];
+const altered = (what) => settled().map((v, i) => (i === app.held - 1 ? { ...v, ...what } : v));
+const nudge = (dx, dy) => {
+  const v = settled()[app.held - 1], by = (at, d) => clamp(Math.round(at * 100 + d) / 100, -0.2, 1.2);
+  change(altered({ cx: by(v.cx, dx), cy: by(v.cy, dy) }));
+};
+const places = (v) => h("div", { class: "places" }, PLACES.map(([name, step, get, set]) => h("label", {}, h("span", {}, name),
+  h("input", { type: "number", class: "num", id: `at-${name}`, step, value: get(v), onchange: (e) => {
+    const x = Number(e.target.value);
+    if (e.target.value === "" || !Number.isFinite(x)) return (e.target.value = get(v));
+    keep(altered(set(x)));
+    drawSoon();
+  } }))), h("button", { class: "act", id: "at-flip", "aria-pressed": String(v.flip), onclick: () => change(altered({ flip: !v.flip })) }, "flip"));
 
 const emptySquare = (side) => h("button", { class: "empty", id: "choose", style: square(side), onclick: choose },
   h("strong", {}, "Choose a picture"), h("span", { class: "soft" }, "or drop one here, or paste it"));
@@ -293,7 +460,10 @@ function drawStrip() {
       class: ready ? "slot done" : "slot", id: `slot-${n}`, "aria-current": n === now ? "step" : null,
       "aria-label": `layer ${n}, ${shapeName(v.shape)}${ready ? ", done" : ""}`,
       tabindex: n === (all[now - 1] ? now : 1) ? 0 : -1, disabled: !guide && Boolean(app.build),
+      onpointerenter: (e) => mouse(e) && !guide && !app.build && !e.buttons && hint(n), onpointerleave: () => hint(0),
+      onpointerdown: (e) => !guide && !app.build && !e.button && !touch(e) && carry(e, n),
       onclick: () => {
+        if (app.carried) return;
         if (guide) toStep(n);
         else hold(app.held === n ? 0 : n);
         if (narrow()) scrollTo(0, 0);
@@ -303,8 +473,51 @@ function drawStrip() {
   const before = $(".strip")?.scrollLeft ?? 0, focused = document.activeElement?.id;
   const row = h("div", { class: "strip" }, slots), current = row.querySelector("[aria-current]");
   strip.replaceChildren(row);
-  row.scrollLeft = current ? current.offsetLeft - row.clientWidth / 2 + 20 : before;
+  row.scrollLeft = current && !app.carried ? current.offsetLeft - row.clientWidth / 2 + 20 : before;
   if (focused?.startsWith("slot-")) document.getElementById(focused)?.focus({ preventScroll: true });
+}
+
+const touch = (e) => e.pointerType === "touch";
+
+/** Carry a layer along the strip to another place in the stack; the table follows. */
+function carry(e, n) {
+  const from = e.clientX, before = app.held;
+  let to = n;
+  app.carried = false;
+  const move = (now) => {
+    if (now.pointerId !== e.pointerId || (!app.carried && Math.abs(now.clientX - from) < 8)) return;
+    if (!app.carried) hint(0);
+    app.carried = true;
+    const all = settled(), row = $(".strip"), box = row.getBoundingClientRect();
+    if (now.clientX < box.left + 24) row.scrollLeft -= 16;
+    if (now.clientX > box.right - 24) row.scrollLeft += 16;
+    const one = $("#slot-1").getBoundingClientRect(), two = $("#slot-2").getBoundingClientRect();
+    const place = clamp(Math.floor((now.clientX - one.left) / (two.left - one.left)) + 1, 1, all.length);
+    if (place === to && app.live) return;
+    to = place;
+    const next = [...all], [v] = next.splice(n - 1, 1);
+    next.splice(to - 1, 0, v);
+    app.held = to;
+    app.live = next;
+    drawStage();
+    drawStrip();
+  };
+  const end = (now) => {
+    if (now && now.pointerId !== e.pointerId) return;
+    removeEventListener("pointermove", move);
+    removeEventListener("pointerup", end);
+    removeEventListener("pointercancel", end);
+    app.drop = null;
+    if (!app.carried) return;
+    app.held = before;
+    if (now?.type === "pointerup" && to !== n) change(app.live, to);
+    else draw();
+    setTimeout(() => (app.carried = false)); // after the click that ends it
+  };
+  app.drop = end;
+  addEventListener("pointermove", move);
+  addEventListener("pointerup", end);
+  addEventListener("pointercancel", end);
 }
 
 function hold(n) {
@@ -313,13 +526,12 @@ function hold(n) {
   draw();
 }
 
-function pickAt(e, side) {
-  const box = $("#stage").getBoundingClientRect(), { m, size } = table(side);
-  const x = ((e.clientX - box.left - m) / size) * 1000, y = ((e.clientY - box.top - m) / size) * 1000;
-  const paths = [...$("#stage").querySelectorAll("svg > svg > path:not(.held)")].slice(1); // the first is the ground
-  const top = paths.findLastIndex((p) =>
-    p.isPointInFill(new DOMPoint(x, y).matrixTransform(p.transform.baseVal.consolidate().matrix.inverse()))) + 1;
-  hold(top <= 1 || top === app.held ? 0 : top);
+/** The number of the topmost layer under the pointer, or 0. */
+function topAt(e, side) {
+  const [x, y] = toTable(e, side);
+  if (Math.min(x, y) < 0 || Math.max(x, y) > 1) return 0;
+  return [...$("#stage").querySelectorAll(".piece")].findLastIndex((p) =>
+    p.isPointInFill(new DOMPoint(x * 1000, y * 1000).matrixTransform(new DOMMatrixReadOnly(p.style.transform).inverse()))) + 1;
 }
 
 // Shelf
@@ -328,17 +540,25 @@ const shelf = () => [
   // With no emblem open, the square itself is the way in.
   app.entry && h("div", { class: "group" }, h("button", { class: "act", id: "new", onclick: choose }, "open a picture")),
   h("ul", { class: "plates" }, app.state.emblems.map((e) => h("li", { class: "plate" },
-    h("button", { id: `open-${e.id}`, "aria-current": e.id === app.entry?.id ? "true" : null, onclick: () => go(e.versions ? "emblem" : "picture", e.id) },
+    h("button", { id: `open-${e.id}`, "aria-current": e.id === app.entry?.id ? "true" : null, onclick: () => go(e.versions ? "emblem" : "picture", e.id),
+      onpointerenter: () => layOut(e.layers), onpointerleave: () => layOut([]), onfocus: () => layOut(e.layers), onblur: () => layOut([]) },
       e.layers.length ? emblem(e.layers) : h("div", { class: "none" }, h("img", { src: `/api/emblems/${e.id}/picture`, alt: "", loading: "lazy" })),
       h("span", {}, e.name),
       h("span", { class: "soft" }, !e.versions ? "not built yet" : e.done ? `${e.done} of ${e.layers.length} placed` : plural(e.layers.length, "layer")))))),
 ];
 
+/** On the first screen, lay an emblem from the shelf on the table while it is pointed at. */
+function layOut(layers) {
+  if (app.entry) return;
+  app.peek = layers.length ? layers : null;
+  drawStage();
+}
+
 const homePanel = () => [
   h("div", { class: "group" }, h("h1", {}, "An emblem from a picture"),
     h("p", { class: "note" }, "Up to 32 flat shapes, all of them in the Black Ops II emblem editor, and a guide for placing each one by hand.")),
   h("div", { class: "group" }, h("h2", {}, "Pictures that work"),
-    h("p", { class: "note" }, "One subject, from the front or the side, with bold shapes and clear edges: a mask, an animal's head, a badge, a toy. Fur, crowds and small print do not survive in 32 shapes.")),
+    h("p", { class: "note" }, "One subject, from the front or the side, with bold shapes and clear edges: a face, a mask, an animal's head, a badge, a toy. Fur, crowds and small print do not survive in 32 shapes.")),
   finderNote(),
   h("div", { class: "group" }, h("p", { class: "note" }, "Pictures stay on this computer. Not connected with the game's publisher. Shape outlines from bo2emblem.online.")),
 ];
@@ -348,6 +568,8 @@ const fetchFinder = attempt(async (e) => {
   e.target.textContent = "fetching";
   try {
     await ask("POST", "/api/finder", {});
+    drafts = new Map(); // they were made without it
+    app.look = null;
     say("The finder is ready.");
   } finally {
     await refresh();
@@ -373,12 +595,13 @@ function slider(label, key, low, high, step, show) {
     app.asked[key] = Number(input.value);
     out.textContent = show(app.asked[key]);
     input.setAttribute("aria-valuetext", out.textContent);
+    see();
   };
   return h("div", { class: "row" }, h("label", { for: `set-${key}` }, label), input, out);
 }
 
 const TOOLS = {
-  crop: "Drag to move, scroll or pinch to zoom. The square is the whole emblem.",
+  crop: "Drag to move, scroll or pinch to zoom, tap to put the handle there. The square is the whole emblem.",
   mark: "Tap what must be kept: an eye, a badge, a stripe. Tap a mark again to remove it.",
   subject: "Only needed when the wrong thing was cut out. Drag a box around the subject, or tap two of its corners.",
 };
@@ -395,8 +618,9 @@ const buildAs = (kind, style = "clean") => {
 const isArt = () => app.asked.style === "art";
 
 /** Each poster as a button that shows its colors. */
-const posters = (value, set) => h("div", { class: "posters", role: "group", "aria-label": "poster" }, Object.entries(app.state.palettes).map(([name, colors]) =>
-  h("button", { id: `poster-${name}`, "aria-pressed": String(name === value), onclick: () => set(name) },
+const posters = (value, set, look) => h("div", { class: "posters", role: "group", "aria-label": "poster" }, Object.entries(app.state.palettes).map(([name, colors]) =>
+  h("button", { id: `poster-${name}`, "aria-pressed": String(name === value), onclick: () => set(name),
+    onpointerenter: (e) => mouse(e) && look?.(name), onpointerleave: () => look?.(null) },
     h("span", { class: "swatches", "aria-hidden": "true" }, colors.map((c) => h("i", { style: `background:${c}` }))), name)));
 
 /** The poster an emblem is colored as, as long as no color of it was changed by hand. */
@@ -404,10 +628,15 @@ const posterOf = (layers) => Object.keys(app.state.palettes).find((name) => laye
 
 /** The same shapes in the colors of another poster. */
 function repaint(name) {
-  const now = posterOf(layersNow()), from = app.state.palettes[now], to = app.state.palettes[name];
-  if (name === now) return;
-  change(layersNow().map((v) => ({ ...v, color: parts(to[from.indexOf(hex(v.color))]) })));
+  if (name !== posterOf(settled())) change(inPoster(name));
 }
+
+function inPoster(name) {
+  const from = app.state.palettes[posterOf(settled())], to = app.state.palettes[name];
+  return settled().map((v) => ({ ...v, color: parts(to[from.indexOf(hex(v.color))]) }));
+}
+
+const tryPoster = (name) => app.screen === "emblem" && !app.build && preview(name && name !== posterOf(settled()) ? inPoster(name) : null);
 
 const boxCounts = () => !isArt() && ["auto", "photo"].includes(app.asked.kind);
 const LEAST_BOX = 0.08;
@@ -429,6 +658,61 @@ const cropButtons = () => h("div", { class: "acts tight" }, [
   onclick: () => { moveCrop(dx, dy, zoom); drawStage(); },
 }, name)));
 
+// The draft: what the engine sees, and what it would aim for, kept in step with the settings
+
+let drafts = new Map(); // by what they were made from, so going back is immediate
+let soon, looking = false;
+
+const wishKey = () => JSON.stringify([app.entry.id, wish()]);
+
+function see(wait = 160) {
+  clearTimeout(soon);
+  const known = drafts.get(wishKey());
+  if (known) app.look = known;
+  showDraft();
+  if (!known) soon = setTimeout(seeNow, wait);
+}
+
+async function seeNow() {
+  if (looking || app.screen !== "picture" || !app.entry) return;
+  const key = wishKey(), { id } = app.entry, known = drafts;
+  looking = true;
+  const got = await ask("POST", `/api/emblems/${id}/look`, wish()).catch((error) => (error.away ? { busy: true } : { wrong: error.message }));
+  looking = false;
+  if (!got.busy) {
+    known.set(key, { ...got, key });
+    if (known.size > 60) known.delete(known.keys().next().value);
+  }
+  if (app.screen === "picture" && app.entry) see(got.busy ? 3000 : 0);
+}
+
+/** Bring the draft and what was found up to date, without touching anything else on the screen. */
+function showDraft() {
+  const now = app.look, fresh = now?.key === wishKey(), found = $("#found"), over = $("#draft");
+  if (!found || !over) return;
+  over.classList.toggle("stale", !fresh);
+  if (now?.draft && over.dataset.key !== now.key) {
+    over.dataset.key = now.key;
+    over.querySelector("img").src = now.draft;
+  }
+  over.hidden = !now?.draft;
+  $("#peel").hidden = over.hidden;
+  $("#lines").replaceChildren(...(fresh && now.lines ? ["under", ""].map((c) =>
+    s("path", { class: c, d: now.lines.map((l) => `M${l.map((p) => p.join(" ")).join("L")}Z`).join("") })) : []));
+  const what = !now ? "looking" : now.wrong ?? { face: "a face", photo: "one subject", drawing: "a drawing", scene: "a scene, used whole" }[now.kind];
+  const see_ = h("span", {}, [what, now?.glasses && "glasses"].filter(Boolean).join(", "));
+  // Only spoken of where there is one, or was one until it was taken off.
+  const lip = isArt() && now?.kind === "face" && (now.mustache || app.asked.mustache === false) && h("button", {
+    class: "act", id: "mustache", "aria-pressed": String(now.mustache), onclick: () => {
+      app.asked.mustache = now.mustache ? false : null;
+      see(0);
+    },
+  }, "mustache");
+  const active = document.activeElement?.id;
+  found.replaceChildren(h("span", { class: "k" }, "found"), see_, ...(lip ? [lip] : []));
+  if (active === "mustache") $("#mustache")?.focus();
+}
+
 function pictureScreen() {
   const a = app.asked, set = (key) => (v) => (a[key] = v);
   const reset = (name, change) => h("button", { class: "act", id: "reset", onclick: () => { change(); draw(); } }, name);
@@ -436,16 +720,16 @@ function pictureScreen() {
     failure(),
     h("div", { class: "group" }, h("h1", {}, "Frame it"),
       pick("tool", Object.keys(TOOLS).map((t) => [t, t]), app.tool, (v) => (app.tool = v)),
-      h("p", { class: "note" }, app.tool === "subject" && isArt() ? "The art style finds the face by itself. A box is for the clean style." : app.tool === "subject" && !boxCounts() ? `A box is for a photograph with one subject. Set shows to object to use it; it is set to ${kindName(a.kind)}.` : TOOLS[app.tool]),
+      h("p", { class: "note" }, app.tool === "subject" && isArt() ? "The art style finds the face by itself. A box is for the clean style." : app.tool === "subject" && !boxCounts() ? `A box is for a photograph with one subject. Set shows to object to use it; it is set to ${kindName(a.kind)}.` : app.tool === "mark" && isArt() ? `${TOOLS.mark} Tap the upper lip if a mustache was missed.` : TOOLS[app.tool]),
       app.tool === "crop" && cropButtons(),
       app.tool === "crop" && reset("reset the crop", () => (a.crop = { ...app.entry.start })),
       app.tool === "mark" && a.spots.length > 0 && reset(`clear ${plural(a.spots.length, "mark")}`, () => (a.spots = [])),
       app.tool === "subject" && a.box && reset("clear the box", () => (a.box = null))),
     h("div", { class: "group" }, h("h2", {}, "Build it"),
+      h("div", { id: "found", class: "row" }),
       pick("style", [["clean", "clean"], ["art", "art"]], a.style, set("style")),
       isArt() && h("p", { class: "note" }, "For faces: light and shadow in the colors of a poster. Crop close to the face. It takes a minute or two."),
       isArt() && posters(a.palette, (name) => { a.palette = name; draw(); }),
-      isArt() && pick("mustache", [["auto", null], ["yes", true], ["no", false]], a.mustache, set("mustache")),
       slider("layers", "layers", 8, 32, 1, String),
       !isArt() && a.kind !== "face" && slider("detail", "detail", 0, 1, 0.1, (v) => (v < 0.35 ? "bold" : v > 0.65 ? "fine" : "even")),
       // One color is no emblem, so the slider's first two places both mean "choose for me".
@@ -465,7 +749,20 @@ const share = (v) => `${v * 100}%`;
 const placeBox = ([l, t, r, b]) => `left:${share(l)};top:${share(t)};width:${share(r - l)};height:${share(b - t)}`;
 const between = (a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])];
 
+/** Whether a place is on the upper lip of the face that was found. */
+function onUpperLip(x, y) {
+  const lips = isArt() && app.look?.key === wishKey() && app.look.lines?.at(-1);
+  if (!lips) return false;
+  const xs = lips.map((p) => p[0]), top = Math.min(...lips.map((p) => p[1])), left = Math.min(...xs), wide = Math.max(...xs) - left;
+  return x > left && x < left + wide && y < top + 0.08 * wide && y > top - 0.4 * wide;
+}
+
 function addMark(x, y) {
+  if (onUpperLip(x, y) && !app.look.mustache) {
+    app.asked.mustache = true;
+    say("A mustache, then.");
+    return see(0);
+  }
   if (app.asked.spots.length >= 12) return say("Twelve marks is the most.");
   app.asked.spots.push({ x, y, radius: 0.08 });
   draw();
@@ -483,7 +780,8 @@ function pictureStage(stage, side) {
       crop: "Arrow keys move it, plus and minus zoom.", mark: "Arrow keys move the cross, enter marks the place.",
       subject: "Arrow keys move the box, with shift they size it.",
     }[tool]}`,
-  }, image, box, tool === "mark" && cross, asked.spots.map((p, i) => h("button", {
+  }, image, s("svg", { id: "lines", viewBox: "0 0 1 1", "aria-hidden": "true" }),
+  h("div", { id: "draft", hidden: true }, h("img", { alt: "", draggable: "false" })), box, tool === "mark" && cross, asked.spots.map((p, i) => h("button", {
     class: "ring", "aria-label": `remove mark ${i + 1}`, disabled: tool !== "mark",
     style: `left:${share(p.x)};top:${share(p.y)};width:${share(p.radius * 2)};height:${share(p.radius * 2)}`,
     onclick: () => { asked.spots.splice(i, 1); draw(); },
@@ -495,6 +793,7 @@ function pictureStage(stage, side) {
     cross.style.cssText = `left:${share(aim[0])};top:${share(aim[1])}`;
     box.hidden = !asked.box;
     if (asked.box) box.style.cssText = placeBox(asked.box);
+    if ($("#draft")) see();
   };
   const where = (e) => {
     const b = frame.getBoundingClientRect();
@@ -502,10 +801,11 @@ function pictureStage(stage, side) {
   };
 
   const down = new Map();
-  let from = [0, 0];
+  let from = [0, 0], tap = false;
   frame.onpointerdown = (e) => {
     if (e.button || e.target.closest("button")) return;
     from = where(e);
+    tap = !down.size;
     down.set(e.pointerId, from);
     frame.setPointerCapture(e.pointerId);
   };
@@ -513,6 +813,8 @@ function pictureStage(stage, side) {
     const before = down.get(e.pointerId);
     if (!before) return;
     const now = where(e);
+    if (tap && Math.hypot(now[0] - from[0], now[1] - from[1]) * size < 4) return;
+    tap = false;
     if (tool === "crop") {
       const other = [...down].find(([id]) => id !== e.pointerId)?.[1];
       const gap = (p) => Math.max(0.02, Math.hypot(p[0] - other[0], p[1] - other[1]));
@@ -526,6 +828,7 @@ function pictureStage(stage, side) {
     if (!down.delete(e.pointerId) || e.type !== "pointerup") return;
     const at = where(e);
     if (tool === "mark") return addMark(...at);
+    if (tool === "crop" && tap) peel.to(e);
     if (tool !== "subject") return;
     const tapped = Math.hypot(at[0] - from[0], at[1] - from[1]) <= 0.02;
     if (tapped && !app.corner) {
@@ -564,7 +867,10 @@ function pictureStage(stage, side) {
     e.stopPropagation();
   };
   lay();
-  stage.replaceChildren(rulers(side), frame);
+  const peel = splitter(side, "peel", "how much of the picture to show beside the draft", (v) => ($("#draft").style.clipPath = `inset(0 0 0 ${v * 100}%)`));
+  stage.replaceChildren(rulers(side), frame, peel);
+  peel.set(app.peel);
+  see();
 }
 
 // Emblem
@@ -581,36 +887,40 @@ function sourceImage(size, unit = "px") {
   return h("img", { src: `/api/emblems/${entry.id}/picture`, alt: "", draggable: "false", style: `position:absolute;max-width:none;width:${out(wide)};left:${out(-crop.left)};top:${out(-crop.top)}` });
 }
 
+/** A handle across the square, with something to show on each side of it. */
+function splitter(side, key, label, showing) {
+  const { m, size } = table(side);
+  const handle = h("div", {
+    class: `split ${key}`, id: key, tabindex: 0, role: "slider", "aria-label": label,
+    "aria-valuemin": 0, "aria-valuemax": 100, style: `top:${m}px;height:${size}px`,
+  });
+  handle.set = (v) => {
+    app[key] = clamp(v, 0, 1);
+    handle.style.left = `${m + size * app[key]}px`;
+    handle.setAttribute("aria-valuenow", Math.round(app[key] * 100));
+    showing(app[key]);
+  };
+  handle.to = (e) => handle.set((e.clientX - $("#stage").getBoundingClientRect().left - m) / size);
+  handle.onpointerdown = (e) => e.isPrimary && handle.setPointerCapture(e.pointerId);
+  handle.onpointermove = (e) => handle.hasPointerCapture(e.pointerId) && handle.to(e);
+  handle.onkeydown = (e) => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    handle.set(app[key] + (e.key === "ArrowLeft" ? -0.05 : 0.05));
+    e.preventDefault();
+    e.stopPropagation();
+  };
+  return handle;
+}
+
 function comparison(side) {
-  const { m, size } = table(side), { entry } = app;
+  const { size } = table(side), { entry } = app;
   const other = entry.versions.find((v) => v.number === app.compare);
   const over = h("div", { class: "window", style: square(side) }, other
     ? emblem(other.layers, { style: `position:absolute;left:0;top:0;width:${size}px;height:${size}px` })
     : sourceImage(size));
-  const handle = h("div", {
-    class: "split", id: "split", tabindex: 0, role: "slider", "aria-label": "how much of the other to show",
-    "aria-valuemin": 0, "aria-valuemax": 100, style: `top:${m}px;height:${size}px`,
-  });
-  const set = (v) => {
-    app.split = clamp(v, 0, 1);
-    over.style.width = `${size * app.split}px`;
-    handle.style.left = `${m + size * app.split}px`;
-    handle.setAttribute("aria-valuenow", Math.round(app.split * 100));
-  };
-  handle.onpointerdown = (e) => handle.setPointerCapture(e.pointerId);
-  handle.onpointermove = (e) => {
-    if (handle.hasPointerCapture(e.pointerId)) set((e.clientX - $("#stage").getBoundingClientRect().left - m) / size);
-  };
-  over.onclick = $("#stage").onclick = (e) => {
-    if (e.target !== handle) set((e.clientX - $("#stage").getBoundingClientRect().left - m) / size);
-  };
-  handle.onkeydown = (e) => {
-    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-    set(app.split + (e.key === "ArrowLeft" ? -0.05 : 0.05));
-    e.preventDefault();
-    e.stopPropagation();
-  };
-  set(app.split);
+  const handle = splitter(side, "split", "how much of the other to show", (v) => (over.style.width = `${size * v}px`));
+  over.onclick = $("#stage").onclick = (e) => e.target !== handle && handle.to(e);
+  handle.set(app.split);
   return [over, handle];
 }
 
@@ -622,41 +932,61 @@ const colorsOf = (layers) => [...new Set(layers.map(keyOf))].map((key, i) => ({
   key, name: String.fromCharCode(65 + i), color: key.split(",").map(Number),
 }));
 
-function change(layers) {
-  app.undo.push(app.edit);
+function keep(layers, held = app.held) {
+  app.undo.push({ edit: app.edit, held: app.held });
   app.edit = layers;
-  app.held = Math.min(app.held, layers.length);
+  app.held = Math.min(held, layers.length);
+}
+
+function change(layers, held) {
+  keep(layers, held);
   draw();
 }
 
 function undo() {
   if (!app.undo.length) return;
-  app.edit = app.undo.pop();
-  app.held = Math.min(app.held, layersNow().length);
+  Object.assign(app, app.undo.pop());
   draw();
 }
 
-const removeHeld = () => change(layersNow().filter((_, i) => i !== app.held - 1));
+const removeHeld = () => change(settled().filter((_, i) => i !== app.held - 1));
 
 function moveHeld(by) {
-  const next = [...layersNow()], [v] = next.splice(app.held - 1, 1);
-  app.held += by;
-  next.splice(app.held - 1, 0, v);
-  change(next);
+  const next = [...settled()], [v] = next.splice(app.held - 1, 1), to = app.held + by;
+  next.splice(to - 1, 0, v);
+  change(next, to);
 }
 
 /** Save the changes, if there are any, as a version of their own. False if that failed. */
-async function saveEdit() {
-  if (!app.edit) return true;
+let saving = null;
+const saveEdit = () => (saving ??= save().finally(() => (saving = null)));
+
+/** The same, with whatever is changed while that is on its way. */
+async function saveAll() {
+  while (app.edit) if (!(await saveEdit())) return false;
+  return true;
+}
+
+async function save() {
+  const { edit: sent, entry } = app;
+  if (!sent) return true;
   let saved;
   try {
-    saved = await ask("POST", `/api/emblems/${app.entry.id}/${app.number}`, { layers: app.edit, palette: posterOf(app.edit) });
+    saved = await ask("POST", `/api/emblems/${entry.id}/${app.number}`, { layers: sent, palette: posterOf(sent) });
   } catch (error) {
     say(`Not saved. ${error.message}`);
     return false;
   }
-  app.entry.versions.push(saved);
-  Object.assign(app, { number: saved.number, edit: null, undo: [] });
+  entry.versions.push(saved);
+  if (app.edit === sent) Object.assign(app, { edit: null, undo: [] });
+  else {
+    // Changed again in the meantime: that is now a change of the version just saved.
+    const at = app.undo.findIndex((u) => u.edit === sent);
+    app.edit = settled();
+    app.undo = at < 0 ? [{ edit: null, held: app.held }] : app.undo.slice(at);
+    app.undo[0].edit = null;
+  }
+  app.number = saved.number;
   if (isArt()) app.asked.palette = saved.asked.palette;
   say(`Saved as version ${saved.number}.`);
   draw();
@@ -664,7 +994,7 @@ async function saveEdit() {
 }
 
 async function show(number) {
-  if (!(await saveEdit())) return;
+  if (!(await saveAll())) return;
   Object.assign(app, { number, edit: null, undo: [], held: 0 });
   if (app.compare === number) app.compare = "none";
   draw();
@@ -673,10 +1003,14 @@ async function show(number) {
 const tintHead = (name) => h("div", { class: "tint head" }, h("h2", {}, name), h("div", { class: "rgb" }, ["red", "green", "blue"].map((c) => h("span", {}, c))));
 
 function tint({ key, name, color }) {
-  // Tab leaves the field after it reports its change, so wait until the focus has moved on.
-  const recolor = (next) => setTimeout(() => change(layersNow().map((v) => (keyOf(v) === key ? { ...v, color: next } : v))));
+  const inColor = (next) => settled().map((v) => (keyOf(v) === key ? { ...v, color: next } : v));
+  const recolor = (next) => {
+    keep(inColor(next));
+    drawSoon();
+  };
   return h("div", { class: "tint" }, h("b", { class: "mono" }, name),
     h("input", { type: "color", id: `tint-${name}`, "aria-label": `color ${name}`, value: hex(color),
+      oninput: (e) => preview(inColor(parts(e.target.value))),
       onchange: (e) => recolor(parts(e.target.value)) }),
     h("div", { class: "rgb" }, ["red", "green", "blue"].map((part, j) => h("input", {
       type: "number", class: "num", id: `tint-${name}-${part}`, "aria-label": `color ${name}, ${part}`, min: 0, max: 255, value: color[j],
@@ -710,8 +1044,8 @@ function emblemScreen() {
       h("button", { class: "act", id: "undo", onclick: undo }, "undo"))),
     held
       ? h("div", { class: "group" }, h("h1", {}, `Layer ${app.held}, ${shapeName(held.shape)}`),
-        tintHead("color"), tint(colors.find((c) => c.key === keyOf(held))),
-        h("p", { class: "note" }, "A new color applies to every layer that shares it."),
+        places(held), tintHead("color"), tint(colors.find((c) => c.key === keyOf(held))),
+        h("p", { class: "note" }, "Drag the layer on the table, or its corners and the stalk above it. A new color applies to every layer that shares it."),
         h("div", { class: "acts" },
           h("button", { class: "act", id: "take", disabled: all.length < 2, onclick: removeHeld }, "remove"),
           h("button", { class: "act", id: "lower", disabled: app.held < 2, onclick: () => moveHeld(-1) }, "lower"),
@@ -721,8 +1055,9 @@ function emblemScreen() {
         h("div", { class: "group" }, h("h1", {}, `${all.length} of 32 layers, ${plural(colors.length, "color")}`),
           h("div", { class: "sizes" }, [96, 48].map((n) => h("figure", {}, emblem(all, { width: n, height: n }), h("figcaption", {}, `${n} px`)))),
           h("button", { class: "act main", id: "guide", onclick: () => go("guide") }, ["place it in the game", "carry on with the guide", "look through the guide"][version().done.length === all.length ? 2 : Number(version().done.length > 0)]),
-          h("div", { class: "acts" }, h("button", { class: "act", id: "again", onclick: () => go("picture") }, "build again"))),
-        art && posterOf(all) && h("div", { class: "group" }, h("h2", {}, "Poster"), posters(posterOf(all), repaint)),
+          h("div", { class: "acts" }, h("button", { class: "act", id: "again", onclick: () => go("picture") }, "build again"),
+            !calm.matches && h("button", { class: "act", id: "play", onclick: assemble }, "watch it come together"))),
+        art && posterOf(all) && h("div", { class: "group" }, h("h2", {}, "Poster"), posters(posterOf(all), repaint, tryPoster)),
         h("div", { class: "group" }, h("h2", {}, art ? "Drawn as art" : `Drawn as ${kindName(version().kind) === "object" ? "an" : "a"} ${kindName(version().kind)}`),
           h("p", { class: "note" }, "Build it as something else. This version stays."),
           h("div", { class: "acts" },
@@ -779,7 +1114,21 @@ function toStep(n) {
   const v = version(), last = v.layers.length;
   app.step = clamp(n, 1, v.done.length === last ? last + 1 : last);
   draw();
+  perform();
   $("#tell").textContent = app.step > last ? `all ${last} layers placed` : `layer ${app.step} of ${v.layers.length}, ${v.steps[app.step - 1].shape}`;
+}
+
+/** Show the move to make in the game: from the middle, sized, then turned, then put in its place. */
+function perform() {
+  const v = version()?.layers[app.step - 1], step = version()?.steps[app.step - 1], pieces = $("#stage").querySelectorAll(".piece, .held");
+  if (!v || step.whole || calm.matches) return;
+  const long = 0.24, own = shapeHalf(v.shape), big = Math.max(...own);
+  const first = { ...v, cx: 0.5, cy: 0.5, theta: 0, sx: (long * own[0]) / big, sy: (long * own[1]) / big };
+  const sized = { ...first, sx: v.sx, sy: v.sy }, turn = (step.turn * Math.PI) / 180;
+  const frames = [[first, 0], [first, 0.12], [sized, 0.4], [{ ...sized, theta: turn }, 0.62], [{ ...v, theta: turn }, 1]];
+  for (const p of [...pieces].slice(app.step - 1)) {
+    p.animate(frames.map(([w, offset]) => ({ transform: lie(w), offset, easing: "ease-in-out" })), { duration: 1300 });
+  }
 }
 
 /** The step after this one: the next layer, or one that was passed over, or the end. */
@@ -837,7 +1186,7 @@ function guideScreen() {
       h("header", {}, h("button", { class: "leave", id: "leave", onclick: () => go("emblem") }, "leave"),
         h("span", { class: "count" }, `${app.step} of ${count}`), h("span", { class: "soft state" }, state),
         h("button", { class: "peek", id: "peek", "aria-label": "see it finished", onclick: finished }, emblem(v.layers))),
-      h("div", { class: "what" }, h("div", { class: "plain" }, shapePlain(step.shape_id)), h("div", {}, h("h1", {}, step.shape),
+      h("div", { class: "what" }, h("button", { class: "plain", id: "again", "aria-label": "show the move again", onclick: perform }, shapePlain(step.shape_id)), h("div", {}, h("h1", {}, step.shape),
         h("p", {}, step.copy ? `copy layer ${step.copy}${step.copy_color ? "" : ", then recolor"}` : `Tools, row ${step.row}, place ${step.column}`))),
       h("dl", { class: "facts" },
         fact("color", chip(mine.color), h("span", { class: "triple" }, mine.color.map((x, i) => h("span", {}, h("i", {}, ["red", "green", "blue"][i]), x)))),
@@ -934,7 +1283,7 @@ function phoneCode(phone, code) {
 
 const KEYS = [
   ["1 2 3", "picture, emblem, guide"], ["← →", "layer before, layer after"], ["enter", "done, and on to the next layer"],
-  ["delete", "remove the layer in hand"], ["ctrl z", "undo a change"], ["b", "build"], ["g", "grid on or off"],
+  ["shift ← ↑ → ↓", "move the layer in hand"], ["delete", "remove the layer in hand"], ["ctrl z", "undo a change"], ["b", "build"], ["g", "grid on or off"],
   ["c", "compare with the picture"], ["esc", "let go of the layer"], ["?", "this list"],
 ];
 const keysSheet = () => dialog(h("h2", {}, "Keys"), h("dl", {}, KEYS.map(([key, what]) => [h("dt", {}, key), h("dd", {}, what)])),
@@ -969,11 +1318,17 @@ const PRESS = {
 
 addEventListener("keydown", (e) => {
   if (sheet.open || e.altKey || e.defaultPrevented) return;
+  if (app.drop) return e.key === "Escape" && app.drop();
   const typing = e.target.matches("input"), arrow = e.key.startsWith("Arrow");
   if (typing && (arrow || e.target.type !== "range")) return;
   if ((e.ctrlKey || e.metaKey) && e.key === "z") {
     e.preventDefault();
     return undo();
+  }
+  const way = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  if (e.shiftKey && way && inEmblem() && app.held) {
+    e.preventDefault();
+    return nudge(...way);
   }
   if (e.ctrlKey || e.metaKey || !Object.hasOwn(PRESS, e.key)) return;
   if (e.key.length === 1 && !app.letters && e.key !== "?") return;
