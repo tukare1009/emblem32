@@ -104,6 +104,10 @@ A mustache is found by weighing three signs: hair as the network names it, darkn
 
 **The person picks, not a score.** Two builds of one picture differ in small ways that matter, and nine simple scores of faults were tried as a way to choose. The best agreed with 11 of 16 blind verdicts on the set it was picked on and with 31 of 53 on three older sets, little more than a coin. So the app makes another version when asked and opens the comparison, one over the other with a line to drag.
 
+**Close is not smooth, but looser is not better either.** On six tuning drawings, one oval slightly off the plan's edge looked smoother than the several shapes that followed it exactly. So a version of the search started from ovals found in the drawing, let round edges be off by a little for almost nothing, and could drop half of a mirrored pair. On 65 pictures frozen before any build, with the rule fixed before any sheet was seen, it was better drawn on 14 and worse on 19, with no clear side on 10; 22 came out identical. It is not in the tool. The skull and the balloon got rounder, but where an edge may be missed for free a thin ring falls apart, as on a racing car's wheels, and helmets got steps in their sides. The search's own cost had fallen on 16 of the 19 it lost. The verdicts came from a model; pictures and verdicts are not stored here.
+
+**One part can be drawn again, and the person says which.** Mending parts by a score came out even, see above, because it could not tell a part it had mended from one it had broken. A person can. So the app draws only what is ringed, and shows the two versions one over the other. Holding mirrored layers as pairs mattered: without that, a skull's teeth and a mouse's mouth came back crooked. This was looked at on three drawings, not tried blind.
+
 ## Shapes and guide
 
 **Every value is one a person can follow.** The game shows a 10 by 10 grid and no numbers, so places and sizes are given in tenths of a grid cell and turns in whole degrees, and the emblem is built from those rounded values. What the guide says is what the picture shows.

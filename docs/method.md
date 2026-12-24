@@ -103,6 +103,11 @@ picture (for a face, before its features are laid on top): around every pixel on
 a clean edge that is half; at a nick or in a sliver it is much less. Corners the sheet has
 itself are free. The search's own cost and the price of awkward angles still count.
 
+**One part again.** In the app a part of a finished emblem can be ringed and drawn again. The goal is
+then the sheet inside the ring and the emblem as it is outside it, with the ring counting five times
+as much, and all chains start from the finished layers at a low heat. On the middle line of an even
+subject, layers that mirror each other are held as pairs first, so both halves change together.
+
 ## 3. The guide
 
 `flat/guide.py` turns the rounded layers into steps: which shape and where it is in the

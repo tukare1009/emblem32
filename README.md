@@ -17,7 +17,7 @@ good and bad.*
 *The builds are shown faster than they are: one takes 30 to 45 seconds on a desktop CPU (Ryzen 7 7700X).*
 
 Drop in a photo and half of it turns into the flat drawing, which follows every change you make. Build it, lay
-it over the photo to compare, build another version if one part came out wrong, or pick up any layer and move it.
+it over the photo to compare, ring a part that came out wrong to have only that drawn again, or pick up any layer and move it.
 Then the guide shows each move before you make it, on the computer or on a phone next to the television.
 
 ```bash

@@ -142,7 +142,7 @@ ul, ol { list-style: none; padding: 0; }
 .row { display: flex; align-items: center; gap: 12px; min-height: 32px; }
 .row > label, .row > .k { flex: 0 0 60px; color: var(--text-2); }
 .row > .v { margin-left: auto; font-family: "B612 Mono", monospace; min-width: 3ch; text-align: right; }
-.row:has(> .pick) + .row:has(> .pick) { margin-top: 8px; }
+.row:has(> .pick) + .row:has(> .pick), .row + .act.main { margin-top: 8px; }
 .row input[type="range"] { flex: 1; min-width: 0; }
 .note { color: var(--text-2); font-size: 12px; line-height: 18px; max-width: 46ch; }
 .note + *, * + .note, .act.main + .acts, .tint + .note { margin-top: 8px; }
