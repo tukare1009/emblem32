@@ -7,7 +7,7 @@ import time
 from collections.abc import Callable, Iterator
 from concurrent.futures import Future
 from contextlib import suppress
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from PIL import Image
@@ -50,6 +50,10 @@ class Job:
     news: Json = field(default_factory=lambda: {"state": "waiting", "done": 0.0, "layers": []})
     count: int = 0
     changed: threading.Condition = field(default_factory=threading.Condition)
+
+    def __post_init__(self) -> None:
+        if self.part is not None:  # to be seen while it waits
+            self.news = {**self.news, "layers": pack(self.part.layers)}
 
     def tell(self, **news: Any) -> None:
         with self.changed:
@@ -106,8 +110,12 @@ def _whole(job: Job, on_step: OnStep) -> Json:
 def _part(job: Job, part: Part, on_step: OnStep) -> Json:
     started = time.perf_counter()
     on_step(0.0, part.layers)
-    sheet = look_at(job.picture, job.settings).sheet
-    most = job.settings.layers
+    settings = job.settings
+    if settings.kind == "auto" and settings.box is None and settings.style == "clean":
+        # What it was taken for then, even if a finder fetched since would see something else.
+        settings = replace(settings, kind=part.kind)
+    sheet = look_at(job.picture, settings).sheet
+    most = settings.layers
     layers = redraw(part.layers, sheet, part.spot, most=most, seed=part.seed, on_step=on_step)
     return {
         "seconds": round(time.perf_counter() - started, 1),

@@ -106,7 +106,8 @@ itself are free. The search's own cost and the price of awkward angles still cou
 **One part again.** In the app a part of a finished emblem can be ringed and drawn again. The goal is
 then the sheet inside the ring and the emblem as it is outside it, with the ring counting five times
 as much, and all chains start from the finished layers at a low heat. On the middle line of an even
-subject, layers that mirror each other are held as pairs first, so both halves change together.
+subject, layers that mirror each other are held as pairs first, so both halves change together. Finishing touches such as the light in an eye, which the sheet does not
+hold, are set aside and put back on top.
 
 ## 3. The guide
 

@@ -8,7 +8,7 @@ import pytest
 from emblem32.flat.build import Spot
 from emblem32.flat.compose import CENTER, PAIR
 from emblem32.flat.draw import render
-from emblem32.flat.redraw import _paint, _stacked, redraw
+from emblem32.flat.redraw import _paint, _repainted, _stacked, redraw
 from emblem32.flat.sheet import SIZE, Sheet
 from emblem32.layers import Layer
 
@@ -63,6 +63,28 @@ def test_colors_changed_by_hand_are_kept() -> None:
     used = {v.color for v in out}
     assert green in used
     assert ORANGE not in used
+
+
+def test_a_large_area_in_another_color_was_changed_by_hand_a_small_one_was_lost() -> None:
+    plan = np.zeros((20, 20), np.uint8)
+    plan[:, 10:] = 1
+    plan[0, 0] = 2
+    now = np.zeros((20, 20), np.uint8)
+    out = _repainted(plan, now, {0}, 3)
+    assert (out[:, 10:] == 0).all()
+    assert out[0, 0] == 2
+
+
+def test_the_light_in_an_eye_stays_as_it_is() -> None:
+    layers, sheet = scene()
+    glint = layer("full-circle", 0.36, 0.39, 0.005, 0.005, (255.0, 255.0, 255.0))
+    shine = layer("full-circle", 0.5, 0.2, 0.03, 0.02, (250.0, 200.0, 150.0))
+    touch = np.array([0.5, 0.2, 0.03, 0.02, 0.0, 0.0]), np.array(shine.color)
+    sheet = replace(sheet, touches=(touch,))
+    spot = Spot(0.35, 0.4, 0.1)
+    out = redraw([*layers, shine, glint], sheet, spot, most=8, rounds=2, moves=20, res=128)
+    assert out[-2:] == [shine, glint]
+    assert len(out) <= 8
 
 
 def test_twins_are_held_as_one_pair() -> None:

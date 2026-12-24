@@ -36,6 +36,7 @@ from ..flat.draw import render, svg, svg_path
 from ..flat.face import BROWS, EYES, LIPS, OVAL, can_run, face_models, fetch_face_models
 from ..flat.guide import page, text
 from ..flat.outline import half_sizes
+from ..flat.redraw import has_ground
 from ..flat.sheet import Arr, Sheet
 from ..flat.subject import fetch_model, model_path
 from ..kinds import PALETTES
@@ -252,13 +253,14 @@ class App:
         entry["versions"] = [with_steps(v, unpack(v["layers"])) for v in entry["versions"]]
         jobs = [j for j in list(self.builder.jobs.values()) if j.emblem == key and not j.over]
         entry["job"] = jobs[-1].id if jobs else None
-        left, top, side = window(entry["width"], entry["height"])
-        entry["start"] = {
-            "left": left / side,
-            "top": top / side,
-            "side": 1,
-        }  # the crop to begin with
+        entry["start"] = self._start(entry)
         return entry
+
+    @staticmethod
+    def _start(entry: Json) -> Json:
+        """The crop to begin with."""
+        left, top, side = window(entry["width"], entry["height"])
+        return {"left": left / side, "top": top / side, "side": 1}
 
     def build(self, key: str, asked: Json) -> Json:
         settings = read_settings(asked)
@@ -277,10 +279,15 @@ class App:
             _number(asked.get("y"), 0, 1, "The place"),
             _number(asked.get("radius"), 0.04, 0.4, "Its size"),
         )
-        picture = cropped(self.store.picture(key), made.get("crop") or {})
+        layers = unpack(old["layers"])
+        if not has_ground(layers):
+            raise BadRequest("The bottom layer must fill the whole square to redraw a part.")
+        entry = self.store.get(key)
+        crop = made.get("crop") or ({} if made else self._start(entry))
+        picture = cropped(self.store.picture(key), crop)
         # The number the new version gets, so that no two tries are the same.
-        seed = int(self.store.get(key).get("last", number)) + 1
-        part = Part(number, str(old["kind"]), unpack(old["layers"]), spot, seed)
+        seed = int(entry.get("last", number)) + 1
+        part = Part(number, str(old["kind"]), layers, spot, seed)
         return {"job": self.builder.add(Job(key, picture, settings, old["asked"], part)).id}
 
     def look(self, key: str, asked: Json) -> Json:

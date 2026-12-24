@@ -23,6 +23,7 @@ _HEAT = 0.25  # enough to change a part, too little to lose the rest
 _WEIGHT = 5.0  # of the spot, against 1 outside
 _ON_AXIS = 0.05  # a spot this near the middle line is drawn with matching halves
 _LAST = 3000  # steps of the last touch, see smooth.py
+_LARGE = 0.05  # of the canvas: no color with so much of it is lost by accident
 
 
 def _paint(layers: list[Layer], sheet: Sheet) -> tuple[Arr, list[int]]:
@@ -48,14 +49,20 @@ def _shown(layers: list[Layer], palette: Arr, size: int) -> Arr:
 
 
 def _repainted(plan: Arr, now: Arr, used: set[int], own: int) -> Arr:
-    """The plan in the emblem's colors: one that was changed by hand stays changed."""
+    """The plan in the emblem's colors, as far as they can be told.
+
+    A color of the plan that no layer has was changed by hand if a new color lies where it
+    should be, or if it is missing from a large area. Missing from a small one, it is a part
+    that was lost. Two colors that were swapped are not noticed.
+    """
     out = plan.copy()
     for c in np.unique(plan):
         if int(c) in used:
             continue
         count = np.bincount(now[plan == c])
         most = int(count.argmax())
-        if most >= own and 2 * count[most] > count.sum():
+        changed = most >= own or count.sum() > _LARGE * plan.size
+        if changed and 2 * count[most] > count.sum():
             out[plan == c] = most
     return out
 
@@ -69,7 +76,7 @@ def _stacked(layers: list[Layer], colors: list[int], sheet: Sheet) -> Stack:
     """The layers as the search holds them. With an axis, two that mirror each other become one
     pair, unless bringing them together in the stack would show."""
     shapes = [SHAPE_IDS.index(v.shape) for v in layers]
-    poses = [np.array([v.cx, v.cy, v.sx, v.sy, v.theta, float(v.flip)]) for v in layers]
+    poses = [_pose(v) for v in layers]
     plain = Stack(shapes, poses, colors, [FREE] * len(layers))
     axis = sheet.axis
     if axis is None:
@@ -98,6 +105,30 @@ def _stacked(layers: list[Layer], colors: list[int], sheet: Sheet) -> Stack:
     return out if changed.any(-1).mean() < 0.004 else plain
 
 
+def _pose(v: Layer) -> Arr:
+    return np.array([v.cx, v.cy, v.sx, v.sy, v.theta, float(v.flip)])
+
+
+def has_ground(layers: list[Layer]) -> bool:
+    """Whether the bottom layer fills the square, as the search takes for granted."""
+    return bool(coverage(SHAPE_IDS.index(layers[0].shape), _pose(layers[0]), 64).all())
+
+
+def _lights(layers: list[Layer], sheet: Sheet) -> int:
+    """How many layers on top are finishing touches, such as the light in an eye.
+
+    They are not in the flat drawing and may be smaller than the search allows, so it would
+    drop them or make them larger. They are set aside and put back.
+    """
+    n = 0
+    for v in layers[:0:-1]:
+        known = any(np.abs(_pose(v)[:4] - pose[:4]).max() < 0.002 for pose, _ in sheet.touches)
+        if not known and min(v.sx, v.sy) >= Look().least:
+            break
+        n += 1
+    return n
+
+
 def redraw(
     layers: list[Layer],
     sheet: Sheet,
@@ -111,10 +142,11 @@ def redraw(
     on_step: Callable[[float, list[Layer]], None] = lambda done, layers: None,
 ) -> list[Layer]:
     """The emblem with the part at `spot` drawn again, after `sheet`, its flat drawing."""
-    ground = layers[0]
-    pose = np.array([ground.cx, ground.cy, ground.sx, ground.sy, ground.theta, float(ground.flip)])
-    if not coverage(SHAPE_IDS.index(ground.shape), pose, 64).all():
+    if not has_ground(layers):
         raise ValueError("the bottom layer must fill the whole square to redraw a part")
+    most = max(most, len(layers))
+    last = len(layers) - _lights(layers, sheet)
+    layers, lights = layers[:last], layers[last:]
     size = len(sheet.labels)
     y, x = (np.mgrid[:size, :size] + 0.5) / size
     inside = np.hypot(x - spot.x, y - spot.y) < spot.radius
@@ -132,7 +164,7 @@ def redraw(
         under=None,
         touches=(),
     )
-    problem = Problem(goal, Look(layers=max(most, len(layers))), res)
+    problem = Problem(goal, Look(layers=most - len(lights)), res)
     stack = _stacked(layers, colors, goal)
     n = len(stack.shape)
     state = Chains.start(problem, _CHAINS)
@@ -146,12 +178,12 @@ def redraw(
         rounds=rounds,
         moves=moves,
         heat=_HEAT,
-        on_round=lambda r, c: on_step(0.85 * (r + 1) / rounds, to_layers(c.best(), goal)),
+        on_round=lambda r, c: on_step(0.85 * (r + 1) / rounds, to_layers(c.best(), goal) + lights),
     )
     best = smooth(problem, settle(problem, state.best()), seed, moves=_LAST)
-    out = to_layers(best, goal)
+    out = to_layers(best, goal) + lights
     on_step(1.0, out)  # whoever asked to stop in the meantime is heard here
     return out
 
 
-__all__ = ["redraw"]
+__all__ = ["has_ground", "redraw"]

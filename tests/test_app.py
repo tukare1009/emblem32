@@ -534,3 +534,40 @@ def test_a_part_to_draw_again_is_checked(client: Client, scene: Image.Image) -> 
     client.json("POST", f"/api/emblems/{key}/7/redraw", here, 404)
     client.app.store.change_version(key, 1, asked={"style": "art"})
     assert "art style" in client.json("POST", path, here, 400)["error"]
+
+
+def test_a_waiting_part_shows_the_emblem_and_can_be_stopped(
+    client: Client, scene: Image.Image, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    key = client.built(png(scene))
+    begun, go = threading.Event(), threading.Event()
+    seen: list[str] = []
+
+    def slow(picture: object, settings: Settings) -> None:
+        seen.append(settings.kind)
+        begun.set()
+        go.wait(20)
+        raise ValueError("the picture could not be read")
+
+    monkeypatch.setattr(jobs, "look_at", slow)
+    here = {"x": 0.5, "y": 0.5, "radius": 0.2}
+    path = f"/api/emblems/{key}/1/redraw"
+    first, second = (client.json("POST", path, here, 202)["job"] for _ in range(2))
+    assert begun.wait(20)
+    version = client.json("GET", f"/api/emblems/{key}")["versions"][0]
+    waiting = json.loads(json.dumps(client.app.builder.jobs[second].news["layers"]))
+    assert waiting == version["layers"]
+    client.json("DELETE", f"/api/jobs/{second}")
+    go.set()
+    assert b"could not be read" in client.ask("GET", f"/api/jobs/{first}")[2]
+    assert b'"stopped"' in client.ask("GET", f"/api/jobs/{second}")[2]
+    assert seen == [version["kind"]]
+    assert len(client.json("GET", f"/api/emblems/{key}")["versions"]) == 1
+
+
+def test_a_part_needs_a_ground_beneath_it(client: Client, scene: Image.Image) -> None:
+    key = client.built(png(scene))
+    layers = client.json("GET", f"/api/emblems/{key}")["versions"][0]["layers"]
+    client.json("POST", f"/api/emblems/{key}/1", {"layers": layers[1:]}, 201)
+    here = {"x": 0.5, "y": 0.5, "radius": 0.2}
+    assert "bottom" in client.json("POST", f"/api/emblems/{key}/2/redraw", here, 400)["error"]
