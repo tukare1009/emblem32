@@ -25,6 +25,7 @@ def person(smile: float = 0.0) -> Person:
     points = face.points.copy()
     for i, y in ((168, 0.42), (195, 0.46), (4, 0.51), (18, 0.65), (199, 0.68)):
         points[i] = 0.5, y
+    points[[205, 425, 151]] = [[0.4, 0.55], [0.6, 0.55], [0.5, 0.25]]
     return image, Face(points, 18.0, 0.0), parts
 
 
@@ -54,7 +55,7 @@ def test_a_face_is_whole_and_has_one_shade() -> None:
     sheet = cartoon_sheet(*person())
     left, right = color_at(sheet, 0.36, 0.52), color_at(sheet, 0.66, 0.52)
     assert abs(left[0] - right[0]) > 0.05  # one side is in the shade
-    assert near(color_at(sheet, 0.42, 0.25), color_at(sheet, 0.36, 0.52))  # the rest is one color
+    assert near(color_at(sheet, 0.5, 0.25), max(left, right, key=lambda c: c[0]))
     assert sheet.ground is not None and sheet.ground[5, 5] and not sheet.ground[SIZE // 2].all()
 
 
@@ -117,14 +118,14 @@ def test_a_bald_head_is_one_round_shape() -> None:
     parts[HAIR] = 0
     sheet = cartoon_sheet(image, face, parts)
     shape, pose, _ = sheet.marks[0]
-    top = coverage(shape, pose, SIZE)[int(0.2 * SIZE)] > 0
+    top = coverage(shape, pose, SIZE)[int(0.27 * SIZE)] > 0
     assert 0.2 < top.mean() < 0.45
 
 
 def test_high_hair_without_a_direction_gets_curls() -> None:
-    image, face, parts = person()
+    image, face, parts = moved(person(), 0.7, (0.0, 0.1))
     x, y = grid()
-    hair = (np.hypot((x - 0.5) / 0.3, (y - 0.3) / 0.28) < 1) & (parts_at(parts, SKIN) < 0.5)
+    hair = (np.hypot((x - 0.5) / 0.27, (y - 0.42) / 0.3) < 1) & (parts_at(parts, SKIN) < 0.5)
     spots = cv2.GaussianBlur(np.random.default_rng(1).random((512, 512)), (0, 0), 3)
     lumps = np.where(spots > np.median(spots), 90, 25).astype(np.uint8)
     image = np.where(hair[..., None], lumps[..., None], image)
@@ -176,17 +177,21 @@ def test_the_limits_hold_for_the_plan(layers: int, colors: int) -> None:
         assert len(sheet.palette) <= colors and not sheet.touches
 
 
+def moved(who: Person, scale: float, move: tuple[float, float]) -> Person:
+    """The same person smaller, or partly out of the picture."""
+    image, face, parts = who
+    to = np.array([[scale, 0, 0], [0, scale, 0]], float)
+    to[:, 2] = (0.5 - 0.5 * scale + np.array(move)) * 256
+    there = np.stack([cv2.warpAffine(p, to, (256, 256)) for p in parts])
+    there[GROUND][there.sum(0) == 0] = 1
+    way = cv2.BORDER_REPLICATE
+    picture = cv2.warpAffine(image, to * [1, 1, 2], (512, 512), borderMode=way)
+    return picture, Face((face.points - 0.5) * scale + 0.5 + move, 18.0, 0.0), there
+
+
 def test_a_face_half_out_of_the_picture_is_drawn() -> None:
-    image, face, parts = person(0.02)
     for scale, move in ((0.4, (0.0, 0.0)), (1.0, (0.0, 0.45)), (1.0, (0.4, 0.0))):
-        to = np.array([[scale, 0, 0], [0, scale, 0]], float)
-        to[:, 2] = (0.5 - 0.5 * scale + np.array(move)) * 256
-        moved = np.stack([cv2.warpAffine(p, to, (256, 256)) for p in parts])
-        moved[GROUND][moved.sum(0) == 0] = 1
-        large = to * [1, 1, 2]
-        picture = cv2.warpAffine(image, large, (512, 512), borderMode=cv2.BORDER_REPLICATE)
-        points = (face.points - 0.5) * scale + 0.5 + move
-        assert len(cartoon_sheet(picture, Face(points, 18.0, 0.0), moved).palette) > 2
+        assert len(cartoon_sheet(*moved(person(0.02), scale, move)).palette) > 2
 
 
 @pytest.fixture

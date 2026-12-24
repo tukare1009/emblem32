@@ -646,6 +646,9 @@ def _touches(h: _Head) -> tuple[tuple[Arr, Arr], ...]:
         (q[199], 0.05, 0.018, h.skin + [0.02, 0, 0]),
         (q[10] + [0, 0.17 * tall], 0.07, 0.018, h.skin + [0.03, 0, 0]),
         (q[4], 0.018, 0.012, h.skin + [0.03, 0, 0]),
+        (q[205], 0.04, 0.03, h.skin + [0.015, 0, 0]),
+        (q[425], 0.04, 0.03, h.skin + [0.015, 0, 0]),
+        (q[151], 0.03, 0.015, h.skin + [0.04, 0, 0]),
     ]
     return tuple(
         (np.array([*at, wide * tall, high * tall, 0, 0]), color) for at, wide, high, color in out
