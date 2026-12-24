@@ -3,9 +3,10 @@
 # A photo has one subject, which is cut out. A scene is a picture used whole.
 KINDS = ("face", "photo", "drawing", "scene")
 
-# Clean draws a thing part by part in its own colors. Art, for faces only so far, draws light
-# and shadow in the colors of a poster.
-STYLES = ("clean", "art")
+# Clean draws a thing part by part in its own colors. The others are for faces only so far:
+# cartoon draws whole, plain parts and larger features, and art draws light and shadow in the
+# colors of a poster.
+STYLES = ("clean", "cartoon", "art")
 
 # From the darkest tone to the lightest, then the ground.
 PALETTES = {

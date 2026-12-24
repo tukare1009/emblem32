@@ -113,7 +113,7 @@ function firstToDo() {
 /** The settings on the table, as the engine wants them. */
 const wish = () => ({
   ...app.asked, colors: app.asked.colors < 2 ? 0 : app.asked.colors, box: boxCounts() ? app.asked.box : null,
-  kind: isArt() ? "face" : app.asked.kind,
+  kind: isPortrait() ? "face" : app.asked.kind,
 });
 
 const start = attempt(async (effort) => {
@@ -616,6 +616,8 @@ const buildAs = (kind, style = "clean") => {
   start("full");
 };
 const isArt = () => app.asked.style === "art";
+/** The styles that are for faces only. */
+const isPortrait = () => app.asked.style !== "clean";
 
 /** Each poster as a button that shows its colors. */
 const posters = (value, set, look) => h("div", { class: "posters", role: "group", "aria-label": "poster" }, Object.entries(app.state.palettes).map(([name, colors]) =>
@@ -638,7 +640,7 @@ function inPoster(name) {
 
 const tryPoster = (name) => app.screen === "emblem" && !app.build && preview(name && name !== posterOf(settled()) ? inPoster(name) : null);
 
-const boxCounts = () => !isArt() && ["auto", "photo"].includes(app.asked.kind);
+const boxCounts = () => !isPortrait() && ["auto", "photo"].includes(app.asked.kind);
 const LEAST_BOX = 0.08;
 
 /** Move the crop by shares of itself, and zoom about a point of it. */
@@ -720,22 +722,23 @@ function pictureScreen() {
     failure(),
     h("div", { class: "group" }, h("h1", {}, "Frame it"),
       pick("tool", Object.keys(TOOLS).map((t) => [t, t]), app.tool, (v) => (app.tool = v)),
-      h("p", { class: "note" }, app.tool === "subject" && isArt() ? "The art style finds the face by itself. A box is for the clean style." : app.tool === "subject" && !boxCounts() ? `A box is for a photograph with one subject. Set shows to object to use it; it is set to ${kindName(a.kind)}.` : app.tool === "mark" && isArt() ? `${TOOLS.mark} Tap the upper lip if a mustache was missed.` : TOOLS[app.tool]),
+      h("p", { class: "note" }, app.tool === "subject" && isPortrait() ? `The ${a.style} style finds the face by itself. A box is for the clean style.` : app.tool === "subject" && !boxCounts() ? `A box is for a photograph with one subject. Set shows to object to use it; it is set to ${kindName(a.kind)}.` : app.tool === "mark" && isArt() ? `${TOOLS.mark} Tap the upper lip if a mustache was missed.` : TOOLS[app.tool]),
       app.tool === "crop" && cropButtons(),
       app.tool === "crop" && reset("reset the crop", () => (a.crop = { ...app.entry.start })),
       app.tool === "mark" && a.spots.length > 0 && reset(`clear ${plural(a.spots.length, "mark")}`, () => (a.spots = [])),
       app.tool === "subject" && a.box && reset("clear the box", () => (a.box = null))),
     h("div", { class: "group" }, h("h2", {}, "Build it"),
       h("div", { id: "found", class: "row" }),
-      pick("style", [["clean", "clean"], ["art", "art"]], a.style, set("style")),
+      pick("style", [["clean", "clean"], ["cartoon", "cartoon"], ["art", "art"]], a.style, set("style")),
+      a.style === "cartoon" && h("p", { class: "note" }, "For faces: whole, plain parts and larger features. Leave the hair and the shoulders in."),
       isArt() && h("p", { class: "note" }, "For faces: light and shadow in the colors of a poster. Crop close to the face. It takes a minute or two."),
       isArt() && posters(a.palette, (name) => { a.palette = name; draw(); }),
       slider("layers", "layers", 8, 32, 1, String),
-      !isArt() && a.kind !== "face" && slider("detail", "detail", 0, 1, 0.1, (v) => (v < 0.35 ? "bold" : v > 0.65 ? "fine" : "even")),
+      !isPortrait() && a.kind !== "face" && slider("detail", "detail", 0, 1, 0.1, (v) => (v < 0.35 ? "bold" : v > 0.65 ? "fine" : "even")),
       // One color is no emblem, so the slider's first two places both mean "choose for me".
       !isArt() && slider("colors", "colors", 1, 12, 1, (v) => (v < 2 ? "auto" : String(v))),
-      !isArt() && pick("shows", [["auto", "auto"], ...KINDS], a.kind, set("kind")),
-      !isArt() && a.kind !== "face" && pick("halves", [["auto", null], ["match", true], ["as is", false]], a.mirror, set("mirror"))),
+      !isPortrait() && pick("shows", [["auto", "auto"], ...KINDS], a.kind, set("kind")),
+      !isPortrait() && a.kind !== "face" && pick("halves", [["auto", null], ["match", true], ["as is", false]], a.mirror, set("mirror"))),
     finderNote(),
     h("div", { class: "group" },
       h("button", { class: "act main", id: "build", disabled: Boolean(app.build), onclick: () => start("full") }, app.build ? "building" : "build"),
@@ -1034,7 +1037,7 @@ function emblemScreen() {
       h("p", { class: "note" }, "The best so far. It keeps changing until the end."),
       h("button", { class: "act", id: "stop", onclick: attempt(() => ask("DELETE", `/api/jobs/${app.build.id}`)) }, "stop"))];
   }
-  const colors = colorsOf(all), held = all[app.held - 1], art = version().asked?.style === "art";
+  const colors = colorsOf(all), held = all[app.held - 1], style = version().asked?.style ?? "clean", art = style === "art";
   const others = entry.versions.filter((w) => w.number !== app.number).slice(-2);
   const file = (form, name) => h("a", { class: "act", id: `save-${form}`, href: `/api/emblems/${entry.id}/${app.number}.${form}`, download: `${entry.name}-${app.number}.${form}` }, name);
   return [side, [
@@ -1058,11 +1061,12 @@ function emblemScreen() {
           h("div", { class: "acts" }, h("button", { class: "act", id: "again", onclick: () => go("picture") }, "build again"),
             !calm.matches && h("button", { class: "act", id: "play", onclick: assemble }, "watch it come together"))),
         art && posterOf(all) && h("div", { class: "group" }, h("h2", {}, "Poster"), posters(posterOf(all), repaint, tryPoster)),
-        h("div", { class: "group" }, h("h2", {}, art ? "Drawn as art" : `Drawn as ${kindName(version().kind) === "object" ? "an" : "a"} ${kindName(version().kind)}`),
+        h("div", { class: "group" }, h("h2", {}, art ? "Drawn as art" : style === "cartoon" ? "Drawn as a cartoon" : `Drawn as ${kindName(version().kind) === "object" ? "an" : "a"} ${kindName(version().kind)}`),
           h("p", { class: "note" }, "Build it as something else. This version stays."),
           h("div", { class: "acts" },
-            !art && version().kind === "face" && h("button", { class: "act", id: "as-art", onclick: () => buildAs("face", "art") }, "art"),
-            KINDS.filter(([, v]) => art || v !== version().kind).map(([name, v]) =>
+            version().kind === "face" && ["cartoon", "art"].filter((other) => other !== style).map((other) =>
+              h("button", { class: "act", id: `as-${other}`, disabled: Boolean(app.build), onclick: () => buildAs("face", other) }, other)),
+            KINDS.filter(([, v]) => style !== "clean" || v !== version().kind).map(([name, v]) =>
               h("button", { class: "act", id: `as-${v}`, disabled: Boolean(app.build), onclick: () => buildAs(v) }, name)))),
         h("div", { class: "group" }, tintHead("Colors"), colors.map(tint))],
     h("div", { class: "group" }, h("h2", {}, "Look closer"),

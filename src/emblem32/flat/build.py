@@ -15,6 +15,7 @@ from ..kinds import KINDS, PALETTES, STYLES
 from ..layers import Layer
 from ..shapes import SHAPE_IDS
 from .budget import MARKED, fit_budget
+from .cartoon import cartoon_sheet
 from .compose import Chains, Look, Problem, Stack, improve, settle
 from .dots import with_dots
 from .draw import render
@@ -63,7 +64,7 @@ class Settings:
     colors: int = 0  # most colors, or 0 to choose
     detail: float = 0.5  # 0 is boldest, 1 keeps the most
     kind: str = "auto"  # or one of KINDS
-    style: str = "clean"  # or "art", for faces: light and shadow in the colors of a poster
+    style: str = "clean"  # or, for faces, "cartoon" or "art", one of STYLES
     palette: str = "ember"  # which poster, one of PALETTES
     mustache: bool | None = None  # draw one, in the art style; None decides by looking
     mirror: bool | None = None  # make both halves match; None decides by looking
@@ -82,11 +83,11 @@ class Settings:
         if self.kind not in ("auto", *KINDS):
             raise ValueError(f"kind must be auto, {', '.join(KINDS[:-1])} or {KINDS[-1]}")
         if self.style not in STYLES:
-            raise ValueError(f"style must be {' or '.join(STYLES)}")
+            raise ValueError(f"style must be {', '.join(STYLES[:-1])} or {STYLES[-1]}")
         if self.palette not in PALETTES:
             raise ValueError(f"palette must be one of {', '.join(PALETTES)}")
-        if self.style == "art" and (self.box is not None or self.kind not in ("auto", "face")):
-            raise ValueError("the art style is for faces only")
+        if self.style != "clean" and (self.box is not None or self.kind not in ("auto", "face")):
+            raise ValueError(f"the {self.style} style is for faces only")
         if self.box is not None:
             if self.kind not in ("auto", "photo"):
                 raise ValueError(f"a subject box means nothing for a {self.kind}")
@@ -140,7 +141,7 @@ def _focus(spots: tuple[Spot, ...]) -> Arr | None:
 
 def _person(image: Arr, settings: Settings) -> tuple[Face, Arr, Path] | None:
     """A human face, the parts around it and the networks, or nothing if none is to be seen."""
-    insist = settings.kind == "face" or settings.style == "art"
+    insist = settings.kind == "face" or settings.style != "clean"
     models = face_models()
     if models is None:
         if insist:
@@ -168,11 +169,12 @@ def _focused(sheet: Sheet, settings: Settings) -> Sheet:
 
 def make_sheet(image: Arr, settings: Settings) -> tuple[Sheet, str]:
     """The flat drawing an emblem is built from, and what kind of picture it was taken for."""
-    kind, subject = settings.kind, None
+    kind, subject = "face" if settings.style != "clean" else settings.kind, None
     if kind == "face" or (kind == "auto" and settings.box is None and not looks_drawn(image)):
         person = _person(image, settings)
         if person is not None:
-            sheet = portrait_sheet(image, *person[:2], settings.layers, settings.colors)
+            draw = cartoon_sheet if settings.style == "cartoon" else portrait_sheet
+            sheet = draw(image, *person[:2], settings.layers, settings.colors)
             return _focused(sheet, settings), "face"
     if kind == "auto":
         kind = "drawing" if settings.box is None and looks_drawn(image) else "photo"
@@ -302,6 +304,14 @@ def _drawn(stack: Stack, sheet: Sheet) -> list[Layer]:
     return [_layer(*v, sheet) for v in items]
 
 
+def _touched(sheet: Sheet) -> list[Layer]:
+    disc = SHAPE_IDS.index("full-circle")
+    return [
+        replace(_layer(disc, pose, 0, sheet), color=(float(r), float(g), float(b)))
+        for pose, (r, g, b) in sheet.touches
+    ]
+
+
 def to_layers(stack: Stack, sheet: Sheet) -> list[Layer]:
     return without_idle(_drawn(stack, sheet))
 
@@ -383,6 +393,7 @@ def draw_emblem(
         on_step(search_work / work, to_layers(stack, sheet))
         stack = smooth(problem, stack, settings.seed, moves=_LAST[settings.effort])
     layers = to_layers(stack, sheet)
+    layers += _touched(sheet)[: settings.layers - len(layers)]
     on_step(1.0, layers)  # whoever asked to stop in the meantime is heard here
     return Emblem(layers, sheet, kind, time.perf_counter() - started)
 

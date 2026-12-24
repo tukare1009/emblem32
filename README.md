@@ -73,10 +73,13 @@ uv run emblem32 photo.jpg -o runs/photo --fetch-finder
 
 ### Faces
 
-A person's face is found by itself and drawn part by part. There is a second style for faces,
-*art*: light and shadow in the colors of a poster.
+A person's face is found by itself and drawn part by part. There are two more styles
+for faces. *Cartoon* draws whole, plain parts and larger features; it does best with a photograph
+from the front, with the hair and the shoulders in it. *Art* is light and shadow in the colors of a
+poster.
 
 ```bash
+uv run emblem32 portrait.jpg -o runs/portrait --style cartoon
 uv run emblem32 portrait.jpg -o runs/portrait --style art --palette ember
 ```
 
@@ -85,10 +88,10 @@ uv run emblem32 portrait.jpg -o runs/portrait --style art --palette ember
 *Vermeer's Girl with a Pearl Earring and Leonardo's Mona Lisa: the painting, the clean style, then the
 art style as ember and orchid, and as harbor and moss.*
 
-The palettes are `ember`, `harbor`, `orchid` and `moss`; in the app, a finished emblem changes
+The palettes of the art style are `ember`, `harbor`, `orchid` and `moss`; in the app, a finished emblem changes
 from one to another at a press. Crop close to the face. A mustache is
 found by itself; `--mustache` and `--no-mustache` overrule that, since a thin or white one can be
-missed. This style takes a minute or two.
+missed. The art style takes a minute or two.
 
 ### The guide
 

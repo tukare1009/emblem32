@@ -32,6 +32,8 @@ class Sheet:
     # Layers already decided, to go on top: shape, pose, color. And the labels without them.
     marks: tuple[tuple[int, Arr, int], ...] = ()
     under: Arr | None = None
+    # Small full circles for layers that are left over: a pose and an sRGB color.
+    touches: tuple[tuple[Arr, Arr], ...] = ()
 
     def picture(self, size: int = 512) -> Arr:
         small = cv2.INTER_AREA if size < SIZE else cv2.INTER_LINEAR

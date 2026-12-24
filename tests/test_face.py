@@ -201,7 +201,7 @@ def test_a_face_that_is_not_there_is_an_error_only_if_asked_for(
         make_sheet(seen[0], Settings(kind="face"))
 
 
-@pytest.mark.parametrize("style", ["clean", "art"])
+@pytest.mark.parametrize("style", ["clean", "cartoon", "art"])
 def test_a_face_without_skin_is_refused_in_words(
     seen: tuple[Arr, Face, Arr], monkeypatch: pytest.MonkeyPatch, style: str
 ) -> None:
