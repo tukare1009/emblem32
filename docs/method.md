@@ -32,6 +32,14 @@ the nose, lips, the mouth or teeth, glasses. For each, every shape is tried on t
 one that covers it best is taken, the same for both of a pair. These layers are decided here;
 the cover is built beneath them.
 
+**A face in the cartoon style** (`flat/cartoon.py`). The same networks, but the light on the face is
+not followed. The face is one mass with one plain shade down its darker side; hair keeps at most
+three tones; a beard, a jacket, a shirt and a tie are whole things with an edge. Then every
+feature gets one shape, somewhat larger than life: nose, glasses as two equal rims and a bridge,
+eyes, brows, mouth or teeth, and curls as a row of discs. A beard, a mustache and glasses each need
+two signs before they are drawn, since a shadow is dark too. The ground is the one of five plain
+colors that is least like anything in front of it. Layers that are left over become small lights.
+
 **A face in the art style** (`flat/poster.py`). Nothing is laid on such a face. Its skin is split
 into four tones of light, hair and clothes into two each, and every tone gets a color of the
 chosen poster. Eyes and mouth are first drawn a little larger, and light is evened out by a

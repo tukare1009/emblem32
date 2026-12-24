@@ -73,22 +73,30 @@ uv run emblem32 photo.jpg -o runs/photo --fetch-finder
 
 ### Faces
 
-A person's face is found by itself and drawn part by part. There is a second style for faces,
-*art*: light and shadow in the colors of a poster.
+A person's face is found by itself and drawn part by part. There are two more styles
+for faces. *Cartoon* draws whole, plain parts and larger features; it does best with a photograph
+from the front, with the hair and the shoulders in it. *Art* is light and shadow in the colors of a
+poster.
 
 ```bash
+uv run emblem32 portrait.jpg -o runs/portrait --style cartoon
 uv run emblem32 portrait.jpg -o runs/portrait --style art --palette ember
 ```
+
+![Two paintings, each with its emblem in the clean style and in the cartoon style](docs/images/cartoon-style.png)
+
+*Waldmüller's Countess Széchenyi and Jarvis's Benjamin Rouse: the painting, the clean style, the
+cartoon style. These two came out well. Hats, wigs and heads turned far to the side often do not.*
 
 ![Two paintings, their emblems in the clean style, and the art style in all four palettes](docs/images/art-style.png)
 
 *Vermeer's Girl with a Pearl Earring and Leonardo's Mona Lisa: the painting, the clean style, then the
 art style as ember and orchid, and as harbor and moss.*
 
-The palettes are `ember`, `harbor`, `orchid` and `moss`; in the app, a finished emblem changes
-from one to another at a press. Crop close to the face. A mustache is
+The palettes of the art style are `ember`, `harbor`, `orchid` and `moss`; in the app, a finished emblem changes
+from one to another at a press. For the art style, crop close to the face. A mustache is
 found by itself; `--mustache` and `--no-mustache` overrule that, since a thin or white one can be
-missed. This style takes a minute or two.
+missed. The art style takes a minute or two.
 
 ### The guide
 
@@ -181,6 +189,8 @@ pixel error against a flattened copy of the picture, with translucent layers, an
   no licence for the weights.
 - The painting in the example is in the public domain; the photograph of it is from the
   Mauritshuis, by way of [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:1665_Girl_with_a_Pearl_Earring.jpg).
+- The paintings beside the cartoon style are [Countess Széchenyi](https://clevelandart.org/art/1988.57)
+  and [Benjamin Rouse](https://clevelandart.org/art/1950.346), Cleveland Museum of Art, CC0.
 - The older engines' face detector ships with OpenCV under its own BSD-style licence.
 
 This is an unofficial fan project. It is not affiliated with, endorsed by or sponsored

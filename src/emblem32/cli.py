@@ -148,8 +148,9 @@ def parser() -> argparse.ArgumentParser:
         "--style",
         choices=STYLES,
         default="clean",
-        help="clean draws things part by part in their own colors; art draws a face as light and "
-        "shadow, in the colors of a poster",
+        help="clean draws things part by part in their own colors; cartoon draws a face in whole, "
+        "plain parts with larger features; art draws a face as light and shadow, in the colors of "
+        "a poster",
     )
     flat.add_argument("--palette", choices=tuple(PALETTES), default="ember", help="art: the poster")
     flat.add_argument(
@@ -265,7 +266,8 @@ def _open_app(argv: list[str]) -> int:
 
 
 ART_ONLY = ("palette", "mustache")
-CLEAN_ONLY = ("colors", "detail", "halves", "subject")
+CLEAN_ONLY = ("detail", "halves", "subject")
+IDLE = {"clean": ART_ONLY, "cartoon": (*ART_ONLY, *CLEAN_ONLY), "art": ("colors", *CLEAN_ONLY)}
 FLAT_ONLY = ("effort", "detail", "kind", "halves", "subject", "fetch_finder", "style", *ART_ONLY)
 SHARED = ("image", "outdir", "engine", "seed", "layers", "colors", "focus")
 
@@ -281,7 +283,7 @@ def _check_flags(p: argparse.ArgumentParser, args: argparse.Namespace) -> None:
             other = "--engine cpu or torch" if flat else "the flat engine"
             p.error(f"{flag} only works with {other}")
     if flat:
-        for name in CLEAN_ONLY if args.style == "art" else ART_ONLY:
+        for name in IDLE[args.style]:
             if getattr(args, name) != p.get_default(name):
                 p.error(f"--{name} means nothing to the {args.style} style")
 

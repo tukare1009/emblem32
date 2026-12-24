@@ -66,6 +66,22 @@ Tried and dropped: a tone of its own for eyes found automatically, as marked spo
 
 A mustache is found by weighing three signs: hair as the network names it, darkness and roughness, each against the cheeks. Darkness alone could not tell it from a shadow. Fitted on 32 portraits, then tried once on 37 others: 34 right, no false alarm, three missed (two faint, one white). Labels were set by eye, two pictures left out as unclear. `--mustache` and `--no-mustache` overrule it.
 
+## The cartoon style
+
+**The light on a face is not drawn.** Following it cut faces into patches that read as a beard, a mask or two colors of skin. A cartoonist gives one side one shade and leaves it at that.
+
+**Brows, eyes and hair are drawn as in the clean style; the rest is simplified.** A first version drew these too as plain bars, large eyes and one mass of hair. It was better drawn and less like the person: brows turned worried, gray and blond streaks were gone. Only a scowl is pushed a little further.
+
+**Proportions are not exaggerated.** The idea was to stretch whatever is unusual in a face. But photographs of one person did not agree on what that was, beyond a few measures such as the size of the eyes, so it would have exaggerated the lens and the pose.
+
+**No outline around the head.** It was tried. The search has to build it from pieces, and it broke into bits.
+
+**One sign is not enough.** A shadow under the nose is as dark as a mustache, and hair over one eye looks like glasses to the network. So a beard has to be dark on chin and lip, or dark and rough; a mustache rough as well as dark; and glasses must be seen in front of both eyes.
+
+**Lights fill the layers that are left over, and only on bare skin.** They are rounded like every other layer. This, hats, and pupils in small faces were put right after the trial below; none of its pictures had a hat or a face that small.
+
+**It is offered beside the clean style, not in its place.** It passed a blind trial against that style on 24 official portrait photographs that no version had been set on: preferred on 23, better drawn on 21 (one undecided), more like the person on 16 (7 the other way, one undecided). Read this with care. It was the third trial of the style on photographs; the first two missed the mark that had been set, on 12 pictures each. The judge was a language model. All pictures were front views in studio light, and an earlier version did worse than the clean style on likeness in ten of twelve painted portraits. The photographs show real people and are not in this repository, so this trial cannot be repeated from it.
+
 ## The art style
 
 **A second way to draw a face, next to the clean one.** Clean features look laid on. Here they are what light and shadow leave between them, as in a stencil or a cut-paper poster. For faces only so far.
