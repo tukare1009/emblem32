@@ -396,6 +396,8 @@ def test_a_style_is_read_and_checked(client: Client) -> None:
     art = server.read_settings({"style": "art", "palette": "moss", "mustache": True})
     assert (art.style, art.palette, art.mustache) == ("art", "moss", True)
     assert server.read_settings({}).style == "clean"
+    toon = server.read_settings({"style": "cartoon", "kind": "face", "mustache": True, "detail": 1})
+    assert (toon.style, toon.kind) == ("cartoon", "face")
     for wrong in ({"style": "oil"}, {"palette": "mud"}, {"style": "art", "kind": "scene"}):
         with pytest.raises(BadRequest):
             server.read_settings(wrong)

@@ -22,7 +22,8 @@ why in [decisions.md](decisions.md), and how it is judged in
 
 - **Faces in the cartoon style.** Made for photographs from the front in even light. Thin wire
   glasses come out heavy, a gray beard brownish, a small goatee is missed, a slight smile can
-  turn into a smirk, and scraps can stay at a collar.
+  turn into a smirk, and scraps can stay at a collar. In a trial on eight paintings a wide hat
+  became a cap, a long pale wig was lost, and a head turned to the side lost its headscarf's shape.
 - **Faces in the art style.** A head turned to the side, or one half of a face in deep shadow, can
   lose an eye or the mouth. It takes a minute or two, longer than the clean style.
 

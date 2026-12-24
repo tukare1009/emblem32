@@ -12,7 +12,7 @@ from emblem32.flat import Settings, build, draw_emblem
 from emblem32.flat.cartoon import cartoon_sheet
 from emblem32.flat.color import oklab
 from emblem32.flat.draw import render
-from emblem32.flat.face import BROWS, CLOTHES, GROUND, HAIR, SKIN, Face
+from emblem32.flat.face import BROWS, CLOTHES, GROUND, HAIR, OTHER, SKIN, Face
 from emblem32.flat.outline import coverage
 from emblem32.flat.sheet import SIZE, Arr, Sheet
 
@@ -80,8 +80,11 @@ def test_an_open_mouth_without_teeth_is_dark_with_a_band() -> None:
 
 def test_glasses_are_two_equal_rims_and_a_bridge() -> None:
     plain, worn = cartoon_sheet(*person()), cartoon_sheet(*with_glasses(person()))
-    sizes = [tuple(np.round(pose[2:4], 6)) for _, pose, _ in worn.marks]
-    assert max(sizes.count(size) for size in sizes) >= 2
+    dark = [pose for _, pose, color in worn.marks if worn.palette[color].max() < 60]
+    left, right = sorted((p for p in dark if p[2:4].min() > 0.03), key=lambda p: p[0])
+    assert np.allclose(sorted(left[2:4]), sorted(right[2:4]))
+    assert abs(left[0] - 0.41) < 0.02 and abs(right[0] - 0.59) < 0.02
+    assert any(abs(p[0] - 0.5) < 0.02 and p[1] < 0.45 for p in dark)
     assert len(worn.marks) == len(plain.marks) + 3  # five more shapes, and no lids
 
 
@@ -157,16 +160,62 @@ def test_a_shirt_and_a_tie_and_shoulders_taken_for_the_ground() -> None:
     assert coat[0] < 0.4 and shirt[0] > 0.8 and tie[1] > 0.1
 
 
-def test_low_brows_scowl() -> None:
+def brows(sheet: Sheet, y: float) -> list[Arr]:
+    """The poses of the two marks nearest to where the brows are."""
+    out = []
+    for x in (0.41, 0.59):
+        out.append(min((p for _, p, _ in sheet.marks), key=lambda p: np.hypot(p[0] - x, p[1] - y)))
+    return out
+
+
+def test_brows_stay_as_they_are_unless_they_scowl() -> None:
     image, face, parts = person()
-    points = face.points.copy()
-    for group in BROWS:
-        points[group] += [0, 0.02]
-    calm, angry = (
-        cartoon_sheet(image, face, parts),
-        cartoon_sheet(image, Face(points, 18, 0), parts),
-    )
-    assert len(calm.marks) == len(angry.marks)
+    sheets = []
+    for down in (-0.015, 0.02):
+        points = face.points.copy()
+        for group in BROWS:
+            points[group] += [0, down]
+        sheets.append(cartoon_sheet(image, Face(points, 18.0, 0.0), parts))
+    calm, angry = brows(sheets[0], 0.35), brows(sheets[1], 0.385)
+    assert all(abs(p[1] - 0.35) < 0.011 for p in calm)
+    assert all(p[1] > 0.385 for p in angry)  # lower than where they really are
+    thick = [min(p[2:4]) for p in (*calm, *angry)]
+    assert min(thick[2:]) > max(thick[:2])  # and drawn as bars
+
+
+def test_a_small_face_keeps_both_pupils() -> None:
+    sheet = cartoon_sheet(*moved(person(), 0.4, (0.0, 0.0)))
+    pupils = [pose for _, pose, color in sheet.marks if sheet.palette[color].max() < 30]
+    near_eyes = [p for p in pupils if abs(p[1] - 0.468) < 0.02 and max(p[2:4]) < 0.02]
+    assert all(any(abs(p[0] - x) < 0.011 for p in near_eyes) for x in (0.464, 0.536))
+
+
+def test_a_hat_is_worn_and_no_bald_head_drawn() -> None:
+    image, face, parts = person()
+    x, y = grid()
+    hat = (abs(x - 0.5) < 0.27) & (y > 0.05) & (y < 0.3)
+    small = cv2.resize(hat.astype(np.uint8), (256, 256), interpolation=cv2.INTER_NEAREST) > 0
+    parts = np.where(small, 0, parts)
+    parts[OTHER][small] = 1
+    parts[GROUND] += parts[HAIR]
+    parts[HAIR] = 0
+    sheet = cartoon_sheet(*painted((image, face, parts), hat, "#c03030"))
+    assert color_at(sheet, 0.5, 0.15)[1] > 0.1 and color_at(sheet, 0.3, 0.2)[1] > 0.1
+
+
+def test_lights_lie_on_bare_skin_and_can_be_set_by_hand() -> None:
+    who = person()
+    x, y = grid()
+    inside = np.hypot((x - 0.5) / 0.2, (y - 0.45) / 0.27) < 1
+    beard = inside & (y > 0.54) & ~(np.hypot((x - 0.5) / 0.07, (y - 0.6) / 0.025) < 1)
+    bare, grown = cartoon_sheet(*who), cartoon_sheet(*painted(who, beard, "#4a3020"))
+    assert any(abs(pose[1] - 0.68) < 0.02 for pose, _ in bare.touches)
+    assert not any(pose[1] > 0.62 for pose, _ in grown.touches)
+    for sheet in (bare, cartoon_sheet(*moved(who, 1.0, (0.4, 0.0)))):
+        for pose, _ in sheet.touches:
+            assert 0 < pose[0] < 1 and 0 < pose[1] < 1 and pose[2:4].min() >= 0.005
+            assert np.allclose(pose[:2] * 100, np.round(pose[:2] * 100))
+            assert np.allclose(pose[2:4] * 200, np.round(pose[2:4] * 200))
 
 
 @pytest.mark.parametrize(("layers", "colors"), [(4, 0), (8, 0), (32, 4)])

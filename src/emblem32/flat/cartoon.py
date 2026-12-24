@@ -35,6 +35,7 @@ from .sheet import SIZE, Arr, Sheet, ellipse, fill
 
 _W = 1024  # working width of the masks, in pixels
 _DISC = np.array([SHAPE_IDS.index("full-circle")])
+_PUPILS = 1  # their rank
 _BROW = 0.1098  # usual height of the brows over the eyes, in heights of the face
 _CLOTH = np.array([0.7, 2.5, 2.5], np.float32)  # in clothes, hue tells more than light
 _GROUNDS = np.array(  # the plain grounds to choose from
@@ -433,7 +434,12 @@ def _head(h: _Head) -> tuple[list[Mass], list[_Mark]]:
         else:
             masses += _hair_tones(h, hair)
     masses += _facial_hair(h, face)
-    if hair.sum() < 0.01 * _W * _W:  # a bald head is round
+    # A hat, a cap or a scarf. The network has no name for it but "something else".
+    over = np.arange(_W)[:, None] < min(q[group][:, 1].min() for group in BROWS) * _W
+    hat = _calm((h.part == OTHER) & over & ~h.locks, 0.012, 0.1 * h.tall**2)
+    if hat.any():
+        masses.append((hat, h.tone(hat) * [1, 1.12, 1.12]))
+    elif hair.sum() < 0.01 * _W * _W:  # a bald head is round
         top = np.nonzero(face.any(1))[0].min() / _W
         brow = min(q[group][:, 1].min() for group in BROWS)
         row = int(np.clip((0.45 * top + 0.55 * brow) * _W, 0, _W - 1))
@@ -524,7 +530,7 @@ def _eyes(h: _Head, glasses: bool) -> list[_Mark]:
         lids.append(cv2.resize(lid, (_W, _W), interpolation=cv2.INTER_NEAREST) > 0)
     out = [
         _Mark(4, whites, np.array([0.92, *(h.shade[1:] * 0.12)]), POOL),
-        _Mark(1, irises, np.array([0.17, 0, 0]), _DISC),
+        _Mark(_PUPILS, irises, np.array([0.17, 0, 0]), _DISC),
     ]
     return out if glasses else [*out, _Mark(6, lids, h.ink, POOL)]
 
@@ -633,26 +639,47 @@ def _gaps(labels: Arr, q: Arr, tall: float) -> Arr:
     return out
 
 
-def _touches(h: _Head) -> tuple[tuple[Arr, Arr], ...]:
-    """Small lights and a shadow, for layers that are left over: a pose and an Oklab color."""
+def _touches(h: _Head, seen: Arr, irises: list[Arr]) -> list[tuple[Arr, Arr]]:
+    """Small lights and a shadow, for layers that are left over: a pose and an Oklab color.
+
+    `seen` is the finished sheet, in Oklab. A light on skin is left out where hair, a beard or
+    anything else lies over the skin.
+    """
     q, tall = h.points, h.tall
-    out = [(q[18] + [0, 0.012 * tall], 0.075, 0.018, h.shade)]
-    for iris in IRISES:
-        spot = q[iris[0]] + [0.012 * tall, -0.012 * tall]
-        out.append((spot, 0.01, 0.01, np.array([0.97, 0, 0])))
-    out += [
-        (q[10] + [0, 0.1 * tall], 0.1, 0.025, h.skin + [0.02, 0, 0]),
-        (q[195], 0.012, 0.05, h.skin + [0.025, 0, 0]),
-        (q[199], 0.05, 0.018, h.skin + [0.02, 0, 0]),
-        (q[10] + [0, 0.17 * tall], 0.07, 0.018, h.skin + [0.03, 0, 0]),
-        (q[4], 0.018, 0.012, h.skin + [0.03, 0, 0]),
-        (q[205], 0.04, 0.03, h.skin + [0.015, 0, 0]),
-        (q[425], 0.04, 0.03, h.skin + [0.015, 0, 0]),
-        (q[151], 0.03, 0.015, h.skin + [0.04, 0, 0]),
-    ]
-    return tuple(
-        (np.array([*at, wide * tall, high * tall, 0, 0]), color) for at, wide, high, color in out
-    )
+    out = []
+
+    def add(at: Arr, wide: float, high: float, color: Arr) -> None:
+        # Only what a player can set: tenths of a grid cell.
+        x, y = np.round(at, 2)
+        size = np.maximum(np.round(np.array([wide, high]) * 200) / 200, 0.005)
+        if 0 < x < 1 and 0 < y < 1:
+            out.append((np.array([x, y, *size, 0, 0]), color))
+
+    def on_skin(at: Arr, wide: float, high: float, color: Arr) -> None:
+        column, row = (at * SIZE).astype(int).clip(0, SIZE - 1)
+        gaps = np.linalg.norm(np.array([h.skin, h.shade]) - seen[row, column], axis=-1)
+        if gaps.min() < 0.045:  # colors closer than 0.035 share one on the sheet
+            add(at, wide * tall, high * tall, color)
+
+    on_skin(q[18] + [0, 0.012 * tall], 0.075, 0.018, h.shade)
+    for x, y, wide, *_ in irises:
+        add(np.array([x + 0.5 * wide, y - 0.5 * wide]), 0.005, 0.005, np.array([0.97, 0, 0]))
+    for at, wide, high, light in (
+        (q[10] + [0, 0.1 * tall], 0.1, 0.025, 0.02),
+        (q[195], 0.012, 0.05, 0.025),
+        (q[199], 0.05, 0.018, 0.02),
+        (q[10] + [0, 0.17 * tall], 0.07, 0.018, 0.03),
+        (q[4], 0.018, 0.012, 0.03),
+        (q[205], 0.04, 0.03, 0.015),
+        (q[425], 0.04, 0.03, 0.015),
+        (q[151], 0.03, 0.015, 0.04),
+        (q[50], 0.03, 0.02, 0.02),
+        (q[280], 0.03, 0.02, 0.02),
+        (q[108], 0.03, 0.015, 0.025),
+        (q[337], 0.03, 0.015, 0.025),
+    ):
+        on_skin(at, wide, high, h.skin + [light, 0, 0])
+    return out
 
 
 def cartoon_sheet(image: Arr, face: Face, parts: Arr, layers: int = 32, colors: int = 0) -> Sheet:
@@ -684,8 +711,10 @@ def cartoon_sheet(image: Arr, face: Face, parts: Arr, layers: int = 32, colors: 
         )
     under = page.labels.copy()
 
-    for want in wants:
-        want.masks = [m for m in want.masks if m.sum() > 300]
+    for want in wants:  # specks are left out, but an eye is nothing without its pupil
+        least = 0 if want.rank == _PUPILS else 300
+        small = [_shrunk(m) for m in want.masks if m.sum() > least]
+        want.masks = [m for m in small if m.any()]
     room, ranks = layers * 3 // 4, set()
     for rank in sorted({want.rank for want in wants}):
         room -= sum(len(want.masks) for want in wants if want.rank == rank)
@@ -693,10 +722,12 @@ def cartoon_sheet(image: Arr, face: Face, parts: Arr, layers: int = 32, colors: 
             break
         ranks.add(rank)
     marks: list[tuple[int, Arr, int]] = []
+    irises: list[Arr] = []
     for want in wants:
         if not want.masks or want.rank not in ranks:
             continue
-        shape, poses, _ = fit([_shrunk(m) for m in want.masks], want.shapes)
+        shape, poses, _ = fit(want.masks, want.shapes)
+        irises += poses if want.rank == _PUPILS else []
         for pose in poses:
             seen = coverage(shape, pose, SIZE) > 0
             page.paint(seen, want.color)
@@ -711,7 +742,7 @@ def cartoon_sheet(image: Arr, face: Face, parts: Arr, layers: int = 32, colors: 
         marks = [(s, p, int(use[c])) for s, p, c in marks]
     focus = np.ones((SIZE, SIZE), np.float32)
     focus[_shrunk(np.any([mask for mask, _ in head], 0))] = 1.6
-    touches = [] if colors else [(pose, unoklab(c[None])[0]) for pose, c in _touches(h)]
+    touches = [] if colors else _touches(h, palette[labels], irises)
     return Sheet(
         labels,
         unoklab(palette),
@@ -720,7 +751,7 @@ def cartoon_sheet(image: Arr, face: Face, parts: Arr, layers: int = 32, colors: 
         focus=focus,
         marks=tuple(marks),
         under=under,
-        touches=tuple(touches),
+        touches=tuple((pose, unoklab(color[None])[0]) for pose, color in touches),
     ).with_labels(labels)
 
 
