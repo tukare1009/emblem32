@@ -116,15 +116,16 @@ const wish = () => ({
   kind: isPortrait() ? "face" : app.asked.kind,
 });
 
-const start = attempt(async (effort) => {
+const start = attempt(async (effort, seed = 0, beside = "none") => {
   if (!(await saveAll())) return;
-  const { job } = await ask("POST", `/api/emblems/${app.entry.id}/build`, { ...wish(), effort });
+  const { job } = await ask("POST", `/api/emblems/${app.entry.id}/build`, { ...wish(), effort, seed });
   Object.assign(app, { edit: null, undo: [], held: 0, compare: "none" });
-  follow(job);
+  follow(job, beside);
   go("emblem");
 });
 
-function follow(job) {
+/** Watch a build. When it is done it lies next to version `beside`, if there is one. */
+function follow(job, beside = "none") {
   const { id } = app.entry;
   app.failed = "";
   app.build = { id: job, state: "waiting", done: 0, layers: [] };
@@ -147,7 +148,8 @@ function follow(job) {
       fresh.versions = fresh.versions.map((v) => app.entry.versions.find((old) => old.number === v.number) ?? v);
       app.entry = fresh;
       if (app.screen !== "guide") app.number = now.version;
-      app.fresh = app.screen === "emblem";
+      app.fresh = app.screen === "emblem" && beside === "none";
+      if (app.screen === "emblem") app.compare = beside;
       say(`Version ${now.version} is ready: ${plural(now.layers.length, "layer")}.`);
     } else if (now.state === "failed") say(app.failed = now.error);
     else say("Stopped. Nothing was saved.");
@@ -615,6 +617,11 @@ const buildAs = (kind, style = "clean") => {
   app.asked = structuredClone({ ...START, crop: { ...app.entry.start }, ...(version().asked ?? {}), kind, style });
   start("full");
 };
+/** The version on the table once more, with everything the same but the luck of the search. */
+const another = () => {
+  app.asked = structuredClone({ ...START, crop: { ...app.entry.start }, ...(version().asked ?? {}) });
+  start("full", 1 + Math.max(...app.entry.versions.map((v) => v.asked?.seed ?? 0)), app.number);
+};
 const isArt = () => app.asked.style === "art";
 /** The styles that are for faces only. */
 const isPortrait = () => app.asked.style !== "clean";
@@ -1058,7 +1065,8 @@ function emblemScreen() {
         h("div", { class: "group" }, h("h1", {}, `${all.length} of 32 layers, ${plural(colors.length, "color")}`),
           h("div", { class: "sizes" }, [96, 48].map((n) => h("figure", {}, emblem(all, { width: n, height: n }), h("figcaption", {}, `${n} px`)))),
           h("button", { class: "act main", id: "guide", onclick: () => go("guide") }, ["place it in the game", "carry on with the guide", "look through the guide"][version().done.length === all.length ? 2 : Number(version().done.length > 0)]),
-          h("div", { class: "acts" }, h("button", { class: "act", id: "again", onclick: () => go("picture") }, "build again"),
+          h("div", { class: "acts" }, h("button", { class: "act", id: "another", onclick: another }, "another version"),
+            h("button", { class: "act", id: "again", onclick: () => go("picture") }, "change the settings"),
             !calm.matches && h("button", { class: "act", id: "play", onclick: assemble }, "watch it come together"))),
         art && posterOf(all) && h("div", { class: "group" }, h("h2", {}, "Poster"), posters(posterOf(all), repaint, tryPoster)),
         h("div", { class: "group" }, h("h2", {}, art ? "Drawn as art" : style === "cartoon" ? "Drawn as a cartoon" : `Drawn as ${kindName(version().kind) === "object" ? "an" : "a"} ${kindName(version().kind)}`),
@@ -1287,7 +1295,7 @@ function phoneCode(phone, code) {
 
 const KEYS = [
   ["1 2 3", "picture, emblem, guide"], ["← →", "layer before, layer after"], ["enter", "done, and on to the next layer"],
-  ["shift ← ↑ → ↓", "move the layer in hand"], ["delete", "remove the layer in hand"], ["ctrl z", "undo a change"], ["b", "build"], ["g", "grid on or off"],
+  ["shift ← ↑ → ↓", "move the layer in hand"], ["delete", "remove the layer in hand"], ["ctrl z", "undo a change"], ["b", "build"], ["n", "another version"], ["g", "grid on or off"],
   ["c", "compare with the picture"], ["esc", "let go of the layer"], ["?", "this list"],
 ];
 const keysSheet = () => dialog(h("h2", {}, "Keys"), h("dl", {}, KEYS.map(([key, what]) => [h("dt", {}, key), h("dd", {}, what)])),
@@ -1311,6 +1319,7 @@ const PRESS = {
   2: () => version() && go("emblem"),
   3: () => version() && go("guide"),
   b: () => app.entry && app.screen === "picture" && !app.build && start("full"),
+  n: () => inEmblem() && another(),
   g: () => { setGrid(!app.grid); draw(); },
   c: () => inEmblem() && compare(),
   Escape: () => inEmblem() && app.held && hold(0),

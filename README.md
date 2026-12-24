@@ -107,6 +107,7 @@ from the center lines. Every value in it is one the emblem was built from.
 
 | Option | Use it when |
 |---|---|
+| `--seed 1`, `2`, ... | It is nearly right. Same settings, other shapes: a notch here may be gone there. In the app, press *another version* and drag the line between the two |
 | `--focus X,Y` | A small thing was lost. What lies there is kept, whatever it costs. In percent; repeatable |
 | `--detail 0` to `1` | It is too busy, or too bare |
 | `--colors N`, `--layers N` | You want fewer |
