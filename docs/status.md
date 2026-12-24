@@ -46,5 +46,5 @@ why in [decisions.md](decisions.md), and how it is judged in
    times in ten; six in ten takes 160 or more.
 3. Place one emblem in the game by hand from its guide, and correct whatever is off.
 4. Find eyes that touch other lines.
-5. Hold a shape in the middle of an even subject to the center line. It can end up a tenth of a
-   cell beside it.
+5. Flat drawings of animals from photos. Today they are patches of light, not a head, a leg and a
+   shell. A network that finds parts is being tried; it is not in the tool.
