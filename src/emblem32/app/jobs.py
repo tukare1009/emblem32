@@ -4,25 +4,38 @@ import queue
 import secrets
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from concurrent.futures import Future
 from contextlib import suppress
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from PIL import Image
 
-from ..flat import Settings, draw_emblem, warm_up
+from ..flat import Settings, Spot, draw_emblem, warm_up
 from ..flat.build import Seen, look_at
 from ..flat.guide import steps
+from ..flat.redraw import redraw
 from ..layers import Layer
 from .store import Json, Store, pack
 
 OVER = ("finished", "stopped", "failed")
+OnStep = Callable[[float, list[Layer]], None]
 
 
 class _Stopped(Exception):
     pass
+
+
+@dataclass(frozen=True)
+class Part:
+    """One part of a finished version, to be drawn again."""
+
+    number: int  # the version
+    kind: str
+    layers: list[Layer]
+    spot: Spot
+    seed: int
 
 
 @dataclass
@@ -31,11 +44,16 @@ class Job:
     picture: Image.Image
     settings: Settings
     asked: Json  # what to remember about how it was made
+    part: Part | None = None  # to draw only this again, not the whole emblem
     id: str = field(default_factory=lambda: secrets.token_hex(6))
     stop: threading.Event = field(default_factory=threading.Event)
     news: Json = field(default_factory=lambda: {"state": "waiting", "done": 0.0, "layers": []})
     count: int = 0
     changed: threading.Condition = field(default_factory=threading.Condition)
+
+    def __post_init__(self) -> None:
+        if self.part is not None:  # to be seen while it waits
+            self.news = {**self.news, "layers": pack(self.part.layers)}
 
     def tell(self, **news: Any) -> None:
         with self.changed:
@@ -78,6 +96,34 @@ class _Draft:
             self.result.set_result(look_at(self.picture, self.settings))
         except Exception as error:  # it belongs to whoever is waiting
             self.result.set_exception(error)
+
+
+def _whole(job: Job, on_step: OnStep) -> Json:
+    emblem = draw_emblem(job.picture, job.settings, on_step)
+    return {
+        "seconds": round(emblem.seconds, 1),
+        "kind": emblem.kind,
+        "layers": pack(emblem.layers),
+    }
+
+
+def _part(job: Job, part: Part, on_step: OnStep) -> Json:
+    started = time.perf_counter()
+    on_step(0.0, part.layers)
+    settings = job.settings
+    if settings.kind == "auto" and settings.box is None and settings.style == "clean":
+        # What it was taken for then, even if a finder fetched since would see something else.
+        settings = replace(settings, kind=part.kind)
+    sheet = look_at(job.picture, settings).sheet
+    most = settings.layers
+    layers = redraw(part.layers, sheet, part.spot, most=most, seed=part.seed, on_step=on_step)
+    return {
+        "seconds": round(time.perf_counter() - started, 1),
+        "kind": part.kind,
+        "layers": pack(layers),
+        "from": part.number,
+        "part": {"x": part.spot.x, "y": part.spot.y, "radius": part.spot.radius},
+    }
 
 
 class Builder:
@@ -134,16 +180,9 @@ class Builder:
             return
         job.tell(state="building")
         try:
-            emblem = draw_emblem(job.picture, job.settings, on_step)
+            made = _whole(job, on_step) if job.part is None else _part(job, job.part, on_step)
             version = self.store.add_version(
-                job.emblem,
-                {
-                    "made": time.time(),
-                    "seconds": round(emblem.seconds, 1),
-                    "kind": emblem.kind,
-                    "asked": job.asked,
-                    "layers": pack(emblem.layers),
-                },
+                job.emblem, {"made": time.time(), "asked": job.asked, **made}
             )
             job.tell(
                 state="finished", done=1.0, layers=version["layers"], version=version["number"]

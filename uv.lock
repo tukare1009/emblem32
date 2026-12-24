@@ -278,7 +278,7 @@ wheels = [
 
 [[package]]
 name = "emblem32"
-version = "0.4.1"
+version = "0.5.0"
 source = { editable = "." }
 dependencies = [
     { name = "ai-edge-litert", marker = "platform_machine == 'arm64' or sys_platform != 'darwin'" },

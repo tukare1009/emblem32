@@ -23,6 +23,9 @@ why in [decisions.md](decisions.md), and how it is judged in
   glasses come out heavy, a gray beard brownish, a small goatee is missed, a slight smile can
   turn into a smirk, and scraps can stay at a collar. In a trial on eight paintings a wide hat
   became a cap, a long pale wig was lost, and a head turned to the side lost its headscarf's shape.
+- **Redrawing a part** can leave a nick of its own, and slivers can shift outside the ring. Another
+  try may be cleaner. Two colors swapped by hand are swapped back inside the ring. It is not
+  available in the art style.
 - **Faces in the art style.** A head turned to the side, or one half of a face in deep shadow, can
   lose an eye or the mouth. It takes a minute or two, longer than the clean style.
 
@@ -36,12 +39,12 @@ why in [decisions.md](decisions.md), and how it is judged in
 
 1. Round outlines without notches. The search is charged for every pixel it is off the flat drawing's
    edge, so it patches a curve with several shapes where one oval, slightly off, would look smoother.
-   To be tried: start from ovals found in the drawing, and let round edges be off by a little for free.
-2. Redraw one part of a finished emblem that came out wrong, and hold the rest still.
-3. A larger blind test. Sixteen pictures, as in some trials so far, miss an improvement that is
+   Starting from ovals and letting round edges be off for free lost a blind trial, because thin rings
+   fell apart; see [decisions.md](decisions.md).
+2. A larger blind test. Sixteen pictures, as in some trials so far, miss an improvement that is
    preferred six times in ten more often than they find it. About sixty would find one preferred seven
    times in ten; six in ten takes 160 or more.
-4. Place one emblem in the game by hand from its guide, and correct whatever is off.
-5. Find eyes that touch other lines.
-6. Hold a shape in the middle of an even subject to the center line. It can end up a tenth of a
+3. Place one emblem in the game by hand from its guide, and correct whatever is off.
+4. Find eyes that touch other lines.
+5. Hold a shape in the middle of an even subject to the center line. It can end up a tenth of a
    cell beside it.

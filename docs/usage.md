@@ -34,6 +34,7 @@ network until you close it again; until then it listens on this computer only. P
 | Option | Use it when |
 |---|---|
 | `--seed 1`, `2`, ... | It is nearly right. Same settings, other shapes: a notch here may be gone there. Give each its own `-o` folder. In the app, press *build another version* and drag the line between the two |
+| *redraw a part*, in the app only | One part came out wrong and the rest is good. Put the ring around all of that part. It is drawn after the flat drawing again, so it mends what the build got wrong, not what the flat drawing lacks, and a part that was already clean can come out worse. The rest stays nearly as it is: on six pictures, under one percent of what lies outside the ring changed. Changes made by hand inside the ring are drawn over. Not in the art style |
 | `--focus X,Y` | A small thing was lost. What lies there is kept, whatever it costs. In percent; repeatable |
 | `--detail 0` to `1` | It is too busy, or too bare |
 | `--colors N`, `--layers N` | You want fewer |

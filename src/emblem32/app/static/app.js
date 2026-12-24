@@ -22,6 +22,8 @@ const app = {
   look: null, // what the engine sees in the picture as it is framed now
   undo: [],
   compare: "none", // or "picture", or a version number
+  part: null, // the place to draw again, while it is being chosen
+  ring: null, // the last such place in this emblem
   split: 0.5,
   peel: 0.5, // how much of the square shows the picture, the rest shows the draft
   grid: localStorage.getItem("grid") === "on",
@@ -71,6 +73,7 @@ const arrive = attempt(async () => {
   }
   app.screen = app.entry && SCREENS.includes(screen) ? screen : "picture";
   if (app.screen !== "picture" && !version() && !(app.screen === "emblem" && app.build)) app.screen = "picture";
+  if (app.screen !== "emblem") app.part = null;
   if (app.screen === "guide") app.step = firstToDo();
   app.live = app.peek = null;
   title();
@@ -95,7 +98,7 @@ async function crossfade(paint) {
 const refresh = async () => (app.state = await ask("GET", "/api/state"));
 
 function open(entry) {
-  Object.assign(app, { entry, edit: null, live: null, look: null, undo: [], held: 0, before: 0, compare: "none", build: null, failed: "", tool: "crop" });
+  Object.assign(app, { entry, edit: null, live: null, look: null, undo: [], held: 0, before: 0, compare: "none", part: null, ring: null, build: null, failed: "", tool: "crop" });
   const last = entry.versions.at(-1);
   app.number = last?.number ?? 0;
   app.asked = structuredClone({ ...START, crop: null, ...(last?.asked ?? {}) });
@@ -127,9 +130,29 @@ const start = attempt(async (effort, seed = 0, compare = false) => {
   try {
     if (!(await saveAll())) return;
     const { job } = await ask("POST", `/api/emblems/${app.entry.id}/build`, { ...wish(), effort, seed });
-    Object.assign(app, { edit: null, undo: [], held: 0, compare: "none" });
+    Object.assign(app, { edit: null, undo: [], held: 0, compare: "none", part: null });
     follow(job, compare ? app.number : "none");
     go("emblem");
+  } finally {
+    starting = false;
+  }
+});
+
+/** Draw one part of version `from` again; the rest of it stays. */
+const redraw = attempt(async (part, from) => {
+  if (starting) return;
+  starting = true;
+  try {
+    if (!(await saveAll())) return;
+    const { id, versions } = app.entry, number = from ?? app.number, one = versions.find((v) => v.number === number);
+    const { job } = await ask("POST", `/api/emblems/${id}/${number}/redraw`, part);
+    if (app.entry?.id !== id) return;
+    Object.assign(app, { part: null, ring: { ...part }, held: 0, compare: "none", asked: itsSettings(one) });
+    follow(job, app.number);
+    app.build.layers = one.layers;
+    draw();
+    $("#stop")?.focus({ preventScroll: true });
+    if (narrow()) scrollTo(0, 0);
   } finally {
     starting = false;
   }
@@ -159,6 +182,8 @@ function follow(job, before = "none") {
       fresh.versions = fresh.versions.map((v) => app.entry.versions.find((old) => old.number === v.number) ?? v);
       app.entry = fresh;
       app.basis = now.version;
+      const made = fresh.versions.find((v) => v.number === now.version);
+      if (made?.part) app.asked = itsSettings(made);
       const beside = fresh.versions.some((v) => v.number === before) ? before : "none";
       if (app.screen !== "guide") app.number = now.version;
       app.fresh = app.screen === "emblem" && beside === "none";
@@ -331,6 +356,7 @@ function drawStage() {
     return stage.replaceChildren(rulers(side), all.length ? picture(side, all) : h("div", { class: "window", style: square(side) }, sourceImage(table(side).size)));
   }
   delete stage.dataset.side;
+  if (app.part && !guide) return stage.replaceChildren(rulers(side), picture(side, all), partFrame(side));
   const comparing = !guide && !app.build && app.compare !== "none";
   const [over, handle] = comparing ? comparison(side) : [];
   stage.replaceChildren(...[
@@ -346,6 +372,54 @@ function drawStage() {
   stage.onpointerdown = (e) => takeUp(e, side);
   stage.onpointermove = (e) => mouse(e) && !e.buttons && hint(Math.max(topAt(e, side), 1) === 1 ? 0 : topAt(e, side));
   stage.onpointerleave = () => hint(0);
+}
+
+/** The ring around the part to draw again: press where it belongs, or drag it there. */
+function partFrame(side) {
+  const { size } = table(side), ring = h("div", { class: "ring" });
+  const lay = () => {
+    const { x, y, radius } = app.part, wide = share(radius * 2);
+    ring.style.cssText = `left:${share(x)};top:${share(y)};width:${wide};height:${wide}`;
+  };
+  const to = (x, y) => {
+    Object.assign(app.part, { x: clamp(x, 0, 1), y: clamp(y, 0, 1) });
+    lay();
+  };
+  const frame = h("div", {
+    class: "window marking clear", id: "part", style: square(side), tabindex: 0, role: "group",
+    "aria-label": "the emblem. Arrow keys move the ring, plus and minus size it, enter draws that part again.",
+  }, ring, h("output", { class: "gone" }));
+  const point = (e) => {
+    const b = frame.getBoundingClientRect();
+    to((e.clientX - b.left) / size, (e.clientY - b.top) / size);
+  };
+  frame.onpointerdown = (e) => {
+    if (e.button || !e.isPrimary) return;
+    frame.setPointerCapture(e.pointerId);
+    point(e);
+  };
+  frame.onpointermove = (e) => e.isPrimary && frame.hasPointerCapture(e.pointerId) && point(e);
+  frame.onkeydown = (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const { x, y, radius } = app.part, way = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+    const more = { "+": 1, "=": 1, "-": -1 }[e.key];
+    if (way) to(x + way[0] * 0.02, y + way[1] * 0.02);
+    else if (more) {
+      app.part.radius = clamp(Math.round((radius + more * 0.02) * 100) / 100, 0.04, 0.4);
+      draw();
+    } else if (e.key === "Enter") e.repeat || redraw(app.part);
+    else return;
+    e.preventDefault();
+    if (way || more) ringIs();
+  };
+  lay();
+  return frame;
+}
+
+/** Say where the ring is, for those who cannot see it move. */
+function ringIs() {
+  const { x, y, radius } = app.part, out = $("#part output");
+  if (out) out.textContent = `right ${tenth((x - 0.5) * 10)}, up ${tenth((0.5 - y) * 10)}, ${tenth(radius * 20)} wide`;
 }
 
 /** Put the emblem together before one's eyes, from the bottom layer up. */
@@ -536,6 +610,7 @@ function carry(e, n) {
 }
 
 function hold(n) {
+  app.part = null;
   app.before = app.held;
   app.held = clamp(n, 0, layersNow().length);
   draw();
@@ -631,7 +706,7 @@ const buildAs = (kind, style = "clean") => {
   start("full");
 };
 /** The settings the version on the table was built with. */
-const itsSettings = () => structuredClone({ ...START, crop: { ...app.entry.start }, ...(version().asked ?? {}) });
+const itsSettings = (v = version()) => structuredClone({ ...START, crop: { ...app.entry.start }, ...(v.asked ?? {}) });
 /** The same settings once more, with a seed that no version has had, not even one since removed. */
 const another = () => {
   const { last = 0, versions } = app.entry;
@@ -906,6 +981,7 @@ function pictureStage(stage, side) {
 // Emblem
 
 function compare() {
+  app.part = null;
   app.compare = app.compare === "none" ? "picture" : "none";
   draw();
 }
@@ -975,7 +1051,7 @@ function change(layers, held) {
 
 function undo() {
   if (!app.undo.length) return;
-  Object.assign(app, app.undo.pop());
+  Object.assign(app, app.undo.pop(), { part: null });
   draw();
 }
 
@@ -1026,7 +1102,7 @@ async function save() {
 
 async function show(number) {
   if (!(await saveAll())) return;
-  Object.assign(app, { number, edit: null, undo: [], held: 0 });
+  Object.assign(app, { number, edit: null, undo: [], held: 0, part: null });
   if (app.compare === number) app.compare = "none";
   draw();
 }
@@ -1049,6 +1125,25 @@ function tint({ key, name, color }) {
     }))));
 }
 
+const PART_SIZES = [["small", 0.1], ["medium", 0.18], ["large", 0.28]];
+
+function choosePart() {
+  Object.assign(app, { part: { x: 0.5, y: 0.5, radius: 0.18, ...(app.ring ?? version().part) }, held: 0, compare: "none" });
+  draw();
+  $("#part").focus({ preventScroll: true });
+  if (narrow()) scrollTo(0, 0);
+}
+
+function leavePart() {
+  app.part = null;
+  draw();
+  document.getElementById("choose-part")?.focus({ preventScroll: true });
+}
+
+/** Another try at the part this version differs in, from the version it was drawn from. */
+const partAgain = () => redraw(version().part, version().from);
+const canTryPart = () => version().part && !app.edit && app.entry.versions.some((v) => v.number === version().from);
+
 function emblemScreen() {
   const all = layersNow(), { entry } = app;
   const source = h("li", { class: "plate" }, h("button", {
@@ -1064,6 +1159,13 @@ function emblemScreen() {
         h("span", { class: "v", id: "percent" }, howFar())),
       h("p", { class: "note" }, "The best so far. It keeps changing until the end."),
       h("button", { class: "act", id: "stop", onclick: attempt(() => ask("DELETE", `/api/jobs/${app.build.id}`)) }, "stop"))];
+  }
+  if (app.part) {
+    return [side, h("div", { class: "group" }, h("h1", {}, "Redraw a part"),
+      h("p", { class: "note" }, "Put the ring around what came out wrong, all of it. That part is drawn again, and the rest stays nearly as it is. It takes about half a minute."),
+      pick("size", PART_SIZES, app.part.radius, (radius) => (app.part.radius = radius)),
+      h("button", { class: "act main", id: "redraw", onclick: () => redraw(app.part) }, "redraw it"),
+      h("div", { class: "acts" }, h("button", { class: "act", id: "leave-part", onclick: leavePart }, "never mind")))];
   }
   const colors = colorsOf(all), held = all[app.held - 1], style = version().asked?.style ?? "clean", art = style === "art";
   const others = entry.versions.filter((w) => w.number !== app.number).filter((w, i, all) => i >= all.length - 2 || w.number === app.compare);
@@ -1087,6 +1189,8 @@ function emblemScreen() {
           h("div", { class: "sizes" }, [96, 48].map((n) => h("figure", {}, emblem(all, { width: n, height: n }), h("figcaption", {}, `${n} px`)))),
           h("button", { class: "act main", id: "guide", onclick: () => go("guide") }, ["place it in the game", "carry on with the guide", "look through the guide"][version().done.length === all.length ? 2 : Number(version().done.length > 0)]),
           h("div", { class: "acts" }, h("button", { class: "act", id: "another", onclick: another }, "build another version"),
+            !art && h("button", { class: "act", id: "choose-part", onclick: choosePart }, "redraw a part"),
+            !art && canTryPart() && h("button", { class: "act", id: "part-again", onclick: partAgain }, "try that part again"),
             h("button", { class: "act", id: "again", onclick: changeSettings }, "change the settings"),
             !calm.matches && h("button", { class: "act", id: "play", onclick: assemble }, "watch it come together"))),
         art && posterOf(all) && h("div", { class: "group" }, h("h2", {}, "Poster"), posters(posterOf(all), repaint, tryPoster)),
@@ -1316,8 +1420,8 @@ function phoneCode(phone, code) {
 
 const KEYS = [
   ["1 2 3", "picture, emblem, guide"], ["← →", "layer before, layer after"], ["enter", "done, and on to the next layer"],
-  ["shift ← ↑ → ↓", "move the layer in hand"], ["delete", "remove the layer in hand"], ["ctrl z", "undo a change"], ["b", "build"], ["n", "build another version"], ["g", "grid on or off"],
-  ["c", "compare with the picture"], ["esc", "let go of the layer"], ["?", "this list"],
+  ["shift ← ↑ → ↓", "move the layer in hand"], ["delete", "remove the layer in hand"], ["ctrl z", "undo a change"], ["b", "build"], ["n", "build another version"], ["p", "redraw a part"], ["g", "grid on or off"],
+  ["c", "compare with the picture"], ["← ↑ → ↓", "move the ring around a part"], ["+ −", "size the ring"], ["esc", "let go of the layer or the ring"], ["?", "this list"],
 ];
 const keysSheet = () => dialog(h("h2", {}, "Keys"), h("dl", {}, KEYS.map(([key, what]) => [h("dt", {}, key), h("dd", {}, what)])),
   h("p", { class: "note" }, "The letters and numbers can be switched off, for speech input or a cat on the keyboard."),
@@ -1332,6 +1436,7 @@ const keysSheet = () => dialog(h("h2", {}, "Keys"), h("dl", {}, KEYS.map(([key, 
 const inEmblem = () => app.entry && app.screen === "emblem" && !app.build;
 const step = (by) => {
   if (app.screen === "guide") toStep(app.step + by);
+  else if (inEmblem() && app.part) $("#part").focus({ preventScroll: true });
   else if (inEmblem()) hold(Math.max(1, app.held + by));
 };
 const PRESS = {
@@ -1341,9 +1446,10 @@ const PRESS = {
   3: () => version() && go("guide"),
   b: () => app.entry && app.screen === "picture" && !app.build && start("full"),
   n: () => inEmblem() && another(),
+  p: () => inEmblem() && !app.part && (version().asked?.style ?? "clean") !== "art" && choosePart(),
   g: () => { setGrid(!app.grid); draw(); },
   c: () => inEmblem() && compare(),
-  Escape: () => inEmblem() && app.held && hold(0),
+  Escape: () => inEmblem() && (app.part ? leavePart() : app.held && hold(0)),
   Delete: () => inEmblem() && app.held && layersNow().length > 1 && removeHeld(),
   Enter: () => app.screen === "guide" && doneAndOn(),
   ArrowLeft: () => step(-1),
