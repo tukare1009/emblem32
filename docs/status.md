@@ -19,7 +19,6 @@ why in [decisions.md](decisions.md), and how it is judged in
   in the benchmark came out worse. A tractor's studs, which turn with the wheel, are not found.
 - **Small details.** Only round ones are found, and only in drawn art. At most eight are drawn,
   fewer with fewer layers: a tractor's wheels got some of their studs, which reads as stray dots.
-
 - **Faces in the cartoon style.** Made for photographs from the front in even light. Thin wire
   glasses come out heavy, a gray beard brownish, a small goatee is missed, a slight smile can
   turn into a smirk, and scraps can stay at a collar. In a trial on eight paintings a wide hat
@@ -35,9 +34,14 @@ why in [decisions.md](decisions.md), and how it is judged in
 
 ## Next
 
-1. A use for layers left over that makes the emblem better, not busier. Two were tried and left
-   out, see [decisions.md](decisions.md).
-2. Place one emblem in the game by hand from its guide, and correct whatever is off.
-3. Find eyes that touch other lines.
-4. Hold a shape in the middle of an even subject to the center line. It can end up a tenth of a
+1. Round outlines without notches. The search is charged for every pixel it is off the flat drawing's
+   edge, so it patches a curve with several shapes where one oval, slightly off, would look smoother.
+   To be tried: start from ovals found in the drawing, and let round edges be off by a little for free.
+2. Redraw one part of a finished emblem that came out wrong, and hold the rest still.
+3. A larger blind test. Sixteen pictures, as in some trials so far, miss an improvement that is
+   preferred six times in ten more often than they find it. About sixty would find one preferred seven
+   times in ten; six in ten takes 160 or more.
+4. Place one emblem in the game by hand from its guide, and correct whatever is off.
+5. Find eyes that touch other lines.
+6. Hold a shape in the middle of an even subject to the center line. It can end up a tenth of a
    cell beside it.
