@@ -13,6 +13,7 @@ const app = {
   held: 0, // the layer in the hand, counted from 1; 0 is none
   step: 1, // the guide's layer
   asked: { ...START, crop: null },
+  basis: 0, // the version those settings belong to
   tool: "crop",
   build: null, // news of the build under way
   edit: null, // changed layers not saved yet
@@ -99,6 +100,7 @@ function open(entry) {
   app.number = last?.number ?? 0;
   app.asked = structuredClone({ ...START, crop: null, ...(last?.asked ?? {}) });
   app.asked.crop ??= { ...entry.start };
+  app.basis = app.number;
   if (entry.job) follow(entry.job);
 }
 
@@ -116,16 +118,25 @@ const wish = () => ({
   kind: isPortrait() ? "face" : app.asked.kind,
 });
 
-const start = attempt(async (effort, seed = 0, beside = "none") => {
-  if (!(await saveAll())) return;
-  const { job } = await ask("POST", `/api/emblems/${app.entry.id}/build`, { ...wish(), effort, seed });
-  Object.assign(app, { edit: null, undo: [], held: 0, compare: "none" });
-  follow(job, beside);
-  go("emblem");
+let starting = false; // a second press before the server has answered is the same press
+
+/** Build with the settings on the table; with `compare`, to lie next to the version that was there. */
+const start = attempt(async (effort, seed = 0, compare = false) => {
+  if (starting) return;
+  starting = true;
+  try {
+    if (!(await saveAll())) return;
+    const { job } = await ask("POST", `/api/emblems/${app.entry.id}/build`, { ...wish(), effort, seed });
+    Object.assign(app, { edit: null, undo: [], held: 0, compare: "none" });
+    follow(job, compare ? app.number : "none");
+    go("emblem");
+  } finally {
+    starting = false;
+  }
 });
 
-/** Watch a build. When it is done it lies next to version `beside`, if there is one. */
-function follow(job, beside = "none") {
+/** Watch a build. When it is done it lies next to version `before`, if there is one. */
+function follow(job, before = "none") {
   const { id } = app.entry;
   app.failed = "";
   app.build = { id: job, state: "waiting", done: 0, layers: [] };
@@ -147,10 +158,12 @@ function follow(job, beside = "none") {
       // Someone following a guide keeps the version they are on, and what they have marked.
       fresh.versions = fresh.versions.map((v) => app.entry.versions.find((old) => old.number === v.number) ?? v);
       app.entry = fresh;
+      app.basis = now.version;
+      const beside = fresh.versions.some((v) => v.number === before) ? before : "none";
       if (app.screen !== "guide") app.number = now.version;
       app.fresh = app.screen === "emblem" && beside === "none";
       if (app.screen === "emblem") app.compare = beside;
-      say(`Version ${now.version} is ready: ${plural(now.layers.length, "layer")}.`);
+      say(`Version ${now.version} is ready: ${plural(now.layers.length, "layer")}.${app.compare === "none" ? "" : ` Compared with version ${app.compare}.`}`);
     } else if (now.state === "failed") say(app.failed = now.error);
     else say("Stopped. Nothing was saved.");
     if (app.screen === "emblem" && !version()) return go("picture");
@@ -617,10 +630,17 @@ const buildAs = (kind, style = "clean") => {
   app.asked = structuredClone({ ...START, crop: { ...app.entry.start }, ...(version().asked ?? {}), kind, style });
   start("full");
 };
-/** The version on the table once more, with everything the same but the luck of the search. */
+/** The settings the version on the table was built with. */
+const itsSettings = () => structuredClone({ ...START, crop: { ...app.entry.start }, ...(version().asked ?? {}) });
+/** The same settings once more, with a seed that no version has had, not even one since removed. */
 const another = () => {
-  app.asked = structuredClone({ ...START, crop: { ...app.entry.start }, ...(version().asked ?? {}) });
-  start("full", 1 + Math.max(...app.entry.versions.map((v) => v.asked?.seed ?? 0)), app.number);
+  const { last = 0, versions } = app.entry;
+  app.asked = itsSettings();
+  start(version().asked?.effort ?? "full", Math.max(last, ...versions.map((v) => Math.max(v.number, v.asked?.seed ?? 0))), true);
+};
+const changeSettings = () => {
+  if (app.basis !== app.number) Object.assign(app, { asked: itsSettings(), basis: app.number });
+  go("picture");
 };
 const isArt = () => app.asked.style === "art";
 /** The styles that are for faces only. */
@@ -996,6 +1016,7 @@ async function save() {
     app.undo = at < 0 ? [{ edit: null, held: app.held }] : app.undo.slice(at);
     app.undo[0].edit = null;
   }
+  if (app.basis === app.number) app.basis = saved.number;
   app.number = saved.number;
   if (isArt()) app.asked.palette = saved.asked.palette;
   say(`Saved as version ${saved.number}.`);
@@ -1045,7 +1066,7 @@ function emblemScreen() {
       h("button", { class: "act", id: "stop", onclick: attempt(() => ask("DELETE", `/api/jobs/${app.build.id}`)) }, "stop"))];
   }
   const colors = colorsOf(all), held = all[app.held - 1], style = version().asked?.style ?? "clean", art = style === "art";
-  const others = entry.versions.filter((w) => w.number !== app.number).slice(-2);
+  const others = entry.versions.filter((w) => w.number !== app.number).filter((w, i, all) => i >= all.length - 2 || w.number === app.compare);
   const file = (form, name) => h("a", { class: "act", id: `save-${form}`, href: `/api/emblems/${entry.id}/${app.number}.${form}`, download: `${entry.name}-${app.number}.${form}` }, name);
   return [side, [
     failure(),
@@ -1065,8 +1086,8 @@ function emblemScreen() {
         h("div", { class: "group" }, h("h1", {}, `${all.length} of 32 layers, ${plural(colors.length, "color")}`),
           h("div", { class: "sizes" }, [96, 48].map((n) => h("figure", {}, emblem(all, { width: n, height: n }), h("figcaption", {}, `${n} px`)))),
           h("button", { class: "act main", id: "guide", onclick: () => go("guide") }, ["place it in the game", "carry on with the guide", "look through the guide"][version().done.length === all.length ? 2 : Number(version().done.length > 0)]),
-          h("div", { class: "acts" }, h("button", { class: "act", id: "another", onclick: another }, "another version"),
-            h("button", { class: "act", id: "again", onclick: () => go("picture") }, "change the settings"),
+          h("div", { class: "acts" }, h("button", { class: "act", id: "another", onclick: another }, "build another version"),
+            h("button", { class: "act", id: "again", onclick: changeSettings }, "change the settings"),
             !calm.matches && h("button", { class: "act", id: "play", onclick: assemble }, "watch it come together"))),
         art && posterOf(all) && h("div", { class: "group" }, h("h2", {}, "Poster"), posters(posterOf(all), repaint, tryPoster)),
         h("div", { class: "group" }, h("h2", {}, art ? "Drawn as art" : style === "cartoon" ? "Drawn as a cartoon" : `Drawn as ${kindName(version().kind) === "object" ? "an" : "a"} ${kindName(version().kind)}`),
@@ -1295,7 +1316,7 @@ function phoneCode(phone, code) {
 
 const KEYS = [
   ["1 2 3", "picture, emblem, guide"], ["← →", "layer before, layer after"], ["enter", "done, and on to the next layer"],
-  ["shift ← ↑ → ↓", "move the layer in hand"], ["delete", "remove the layer in hand"], ["ctrl z", "undo a change"], ["b", "build"], ["n", "another version"], ["g", "grid on or off"],
+  ["shift ← ↑ → ↓", "move the layer in hand"], ["delete", "remove the layer in hand"], ["ctrl z", "undo a change"], ["b", "build"], ["n", "build another version"], ["g", "grid on or off"],
   ["c", "compare with the picture"], ["esc", "let go of the layer"], ["?", "this list"],
 ];
 const keysSheet = () => dialog(h("h2", {}, "Keys"), h("dl", {}, KEYS.map(([key, what]) => [h("dt", {}, key), h("dd", {}, what)])),

@@ -185,7 +185,7 @@ def test_another_version_remembers_its_seed(client: Client, scene: Image.Image) 
     client.ask("GET", f"/api/jobs/{job}")
     first, second = client.json("GET", f"/api/emblems/{key}")["versions"]
     assert "seed" not in first["asked"]
-    assert second["asked"]["seed"] == 1  # the page counts on from the highest one
+    assert second["asked"]["seed"] == 1
     assert second["layers"] != first["layers"]
 
 
