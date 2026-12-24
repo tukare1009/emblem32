@@ -163,13 +163,18 @@ a.act { text-decoration: none; display: inline-flex; align-items: center; }
 .acts.tight { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
 .acts.tight .act { padding: 0; }
 .acts.tight + .act { margin-top: 8px; }
-.pick { display: flex; flex: 1; border: 1px solid var(--line-2); }
-.pick button { flex: 1; min-height: 30px; padding: 4px; text-align: center; border-left: 1px solid var(--line-2); color: var(--text-2); white-space: nowrap; }
-.pick button:first-child { border-left: 0; }
+.pick { display: flex; flex-wrap: wrap; gap: 1px; flex: 1; min-width: 0; border: 1px solid var(--line-2); background: var(--line-2); }
+.pick button { flex: 1 1 auto; min-height: 30px; padding: 4px; text-align: center; background: var(--ground); color: var(--text-2); white-space: nowrap; }
 .pick button:hover { color: var(--text); }
 .pick button[aria-pressed="true"] { background: var(--text); color: var(--ground); }
 .pick button:focus-visible { outline-offset: -4px; }
 .pick button[aria-pressed="true"]:focus-visible { outline-color: var(--ground); }
+@media (forced-colors: active) {
+  .pick button { outline: 1px solid; }
+  .pick button[aria-pressed="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+  .pick button:focus-visible { outline: 3px solid Highlight; }
+  .pick button[aria-pressed="true"]:focus-visible { outline-color: HighlightText; }
+}
 input[type="range"] { appearance: none; -webkit-appearance: none; height: 32px; background: none; cursor: pointer; }
 input[type="range"]::-webkit-slider-runnable-track { height: 1px; background: var(--line-2); }
 input[type="range"]::-moz-range-track { height: 1px; background: var(--line-2); }
@@ -187,7 +192,7 @@ input.num:hover { border-color: var(--text); }
 .tint > input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
 .tint > input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 0; }
 /* Emblems and versions, drawn as what they are */
-.plates { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 16px; }
+.plates { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 16px; }
 .plate button { display: block; width: 100%; }
 .plate svg, .plate .none { display: block; width: 100%; aspect-ratio: 1; background: var(--plate); }
 .plate .none { position: relative; overflow: hidden; background: none; border: 1px solid var(--line-2); }
@@ -321,6 +326,7 @@ dialog .url { display: block; font: 700 16px/24px "B612 Mono", monospace; border
   .side, .panel { border: 0; border-top: 1px solid var(--line); overflow: visible; }
   .strip { grid-template-columns: repeat(32, 44px); overflow-x: auto; padding: 8px 12px; scrollbar-width: none; }
   .row, .tint { min-height: 44px; }
+  .plates { grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); }
   .act, .pick button { min-height: 44px; }
   .tint > input[type="color"] { height: 44px; }
   input.num { min-height: 44px; }

@@ -61,7 +61,7 @@ torch = { index = "pytorch-cpu" }
 torchvision = { index = "pytorch-cpu" }
 
 # The locked environment is for development and CI. For a GPU, install the build
-# of PyTorch that fits it; see the README.
+# of PyTorch that fits it; see docs/usage.md.
 [[tool.uv.index]]
 name = "pytorch-cpu"
 url = "https://download.pytorch.org/whl/cpu"
