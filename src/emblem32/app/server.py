@@ -42,7 +42,7 @@ from ..kinds import PALETTES
 from ..layers import MAX_LAYERS
 from ..shapes import SHAPES
 from ..simplify import cut, window
-from .jobs import Builder, Busy, Job, with_steps
+from .jobs import Builder, Busy, Job, Part, with_steps
 from .store import LARGEST_FILE, BadRequest, Json, Store, unpack
 
 _TYPES = {
@@ -264,6 +264,24 @@ class App:
         settings = read_settings(asked)
         picture = cropped(self.store.picture(key), asked.get("crop") or {})
         return {"job": self.builder.add(Job(key, picture, settings, asked)).id}
+
+    def redraw(self, key: str, number: int, asked: Json) -> Json:
+        """Draw one part of a version again, as a new version."""
+        old = self.store.version(key, number)
+        made = old["asked"] if isinstance(old["asked"], dict) else {}
+        settings = read_settings(made)
+        if settings.style == "art":
+            raise BadRequest("A part of an emblem in the art style cannot be drawn again.")
+        spot = Spot(
+            _number(asked.get("x"), 0, 1, "The place"),
+            _number(asked.get("y"), 0, 1, "The place"),
+            _number(asked.get("radius"), 0.04, 0.4, "Its size"),
+        )
+        picture = cropped(self.store.picture(key), made.get("crop") or {})
+        # The number the new version gets, so that no two tries are the same.
+        seed = int(self.store.get(key).get("last", number)) + 1
+        part = Part(number, str(old["kind"]), unpack(old["layers"]), spot, seed)
+        return {"job": self.builder.add(Job(key, picture, settings, old["asked"], part)).id}
 
     def look(self, key: str, asked: Json) -> Json:
         """The draft a build would aim for, and what was found in the picture."""
@@ -529,6 +547,11 @@ def handler_for(app: App) -> type[BaseHTTPRequestHandler]:
         ("POST", one + "/build", lambda h, key: _json(app.build(key, h._asked()), 202)),
         ("PUT", number, lambda h, key, n: _json(app.change(key, int(n), h._asked()))),
         ("POST", number, lambda h, key, n: _json(app.edit(key, int(n), h._asked()), 201)),
+        (
+            "POST",
+            number + "/redraw",
+            lambda h, key, n: _json(app.redraw(key, int(n), h._asked()), 202),
+        ),
         ("DELETE", number, Handler.remove_version),
         (
             "GET",

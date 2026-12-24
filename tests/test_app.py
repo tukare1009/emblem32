@@ -511,3 +511,26 @@ def test_a_taken_port_is_explained(
     asked = ["app", "--folder", str(tmp_path), "--port", str(client.port), "--no-browser"]
     assert cli.main(asked) == 1
     assert "--port" in capsys.readouterr().err
+
+
+def test_a_part_is_drawn_again_as_a_new_version(client: Client, scene: Image.Image) -> None:
+    key = client.built(png(scene))
+    here = {"x": 0.5, "y": 0.5, "radius": 0.2}
+    job = client.json("POST", f"/api/emblems/{key}/1/redraw", here, 202)["job"]
+    assert b'"finished"' in client.ask("GET", f"/api/jobs/{job}")[2]
+    first, second = client.json("GET", f"/api/emblems/{key}")["versions"]
+    assert (second["from"], second["part"], second["asked"]) == (1, here, first["asked"])
+    assert second["kind"] == first["kind"]
+    assert 1 <= len(second["layers"]) <= 6
+    assert len(second["steps"]) == len(second["layers"])
+
+
+def test_a_part_to_draw_again_is_checked(client: Client, scene: Image.Image) -> None:
+    key = client.built(png(scene))
+    path = f"/api/emblems/{key}/1/redraw"
+    for wrong in ({}, {"x": 2, "y": 0.5, "radius": 0.2}, {"x": 0.5, "y": 0.5, "radius": 0.9}):
+        assert "error" in client.json("POST", path, wrong, 400)
+    here = {"x": 0.5, "y": 0.5, "radius": 0.2}
+    client.json("POST", f"/api/emblems/{key}/7/redraw", here, 404)
+    client.app.store.change_version(key, 1, asked={"style": "art"})
+    assert "art style" in client.json("POST", path, here, 400)["error"]
