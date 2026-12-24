@@ -100,6 +100,10 @@ A mustache is found by weighing three signs: hair as the network names it, darkn
 
 **Tried and left out.** Charging more for slightly tilted edges changed little. Less detail by default helped some pictures and cost others a nose or a snout. Building eight emblems and letting a model of taste pick one was not clearly better in a blind trial, for eight times the work.
 
+**More that was tried and left out.** These trials, like those in the next paragraph, are not stored here, and their verdicts came from a model, not from people. Charging for nicks and corners inside the main search, and making layers cheaper for the sake of outlines, came out no better than another seed. Layers left over as steps of light, smaller and lighter copies inside the large shapes, lost a blind trial on 16 unseen pictures: 3 to 13 on which is better drawn. They looked like windows and dents, and helped only where the picture itself had that light. Going back over small parts that came out wrong, with cheaper layers, came out even on 16 unseen drawings: 9 to 7 on drawn, 8 to 8 on use. It mended one part and broke the next.
+
+**The person picks, not a score.** Two builds of one picture differ in small ways that matter, and nine simple scores of faults were tried as a way to choose. The best agreed with 11 of 16 blind verdicts on the set it was picked on and with 31 of 53 on three older sets, little more than a coin. So the app makes another version when asked and opens the comparison, one over the other with a line to drag.
+
 ## Shapes and guide
 
 **Every value is one a person can follow.** The game shows a 10 by 10 grid and no numbers, so places and sizes are given in tenths of a grid cell and turns in whole degrees, and the emblem is built from those rounded values. What the guide says is what the picture shows.

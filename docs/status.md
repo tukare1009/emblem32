@@ -35,7 +35,8 @@ why in [decisions.md](decisions.md), and how it is judged in
 
 ## Next
 
-1. A use for layers left over that makes the emblem better, not busier.
+1. A use for layers left over that makes the emblem better, not busier. Two were tried and left
+   out, see [decisions.md](decisions.md).
 2. Place one emblem in the game by hand from its guide, and correct whatever is off.
 3. Find eyes that touch other lines.
 4. Hold a shape in the middle of an even subject to the center line. It can end up a tenth of a

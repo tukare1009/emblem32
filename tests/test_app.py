@@ -178,6 +178,17 @@ def test_a_change_is_kept_beside_the_original(client: Client, scene: Image.Image
     client.json("GET", f"/api/emblems/{key}", want=404)
 
 
+def test_another_version_remembers_its_seed(client: Client, scene: Image.Image) -> None:
+    key = client.built(png(scene))
+    asked = {"effort": "quick", "layers": 6, "seed": 1}
+    job = client.json("POST", f"/api/emblems/{key}/build", asked, 202)["job"]
+    client.ask("GET", f"/api/jobs/{job}")
+    first, second = client.json("GET", f"/api/emblems/{key}")["versions"]
+    assert "seed" not in first["asked"]
+    assert second["asked"]["seed"] == 1
+    assert second["layers"] != first["layers"]
+
+
 def test_a_draft_shows_what_a_build_would_aim_for(
     client: Client, scene: Image.Image, monkeypatch: pytest.MonkeyPatch
 ) -> None:
