@@ -4,6 +4,7 @@ The parts come from MobileSAM (Zhang and others, 2023), run by onnxruntime, whic
 optional install. The drawing of light in photo.py needs neither.
 """
 
+import hashlib
 from dataclasses import replace
 from functools import lru_cache
 from importlib.util import find_spec
@@ -138,6 +139,24 @@ def find_parts(image: Arr, subject: Arr, points: int = 14) -> list[Arr]:
             full[close] = cv2.resize(mask, (side, side), interpolation=cv2.INTER_LINEAR) > 0
             out.append(full)
     return sorted(out, key=lambda m: -int(m.sum()))
+
+
+_kept: dict[tuple[str, str], list[Arr]] = {}
+
+
+def parts_of(image: Arr, subject: Arr) -> list[Arr]:
+    """As find_parts, but the last few pictures are remembered: a draft asks again each time
+    a slider moves, and the parts stay the same."""
+    key = (
+        hashlib.sha256(image.tobytes()).hexdigest(),
+        hashlib.sha256(subject.tobytes()).hexdigest(),
+    )
+    if key not in _kept:
+        found = find_parts(image, subject)
+        while len(_kept) >= 4:
+            del _kept[next(iter(_kept))]
+        _kept[key] = found
+    return _kept[key]
 
 
 def _even(mask: Arr, width: float) -> Arr:

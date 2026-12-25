@@ -22,6 +22,7 @@ from .draw import render
 from .face import PARTS, Face, can_run, face_models, find_face, has_mustache, is_human, name_parts
 from .mirror import center, even_out
 from .outline import coverage
+from .parts import parts_of, parts_sheet
 from .photo import photo_sheet
 from .portrait import portrait_sheet
 from .poster import best_poster, poster_sheet, value
@@ -68,6 +69,7 @@ class Settings:
     palette: str = "ember"  # which poster, one of PALETTES
     mustache: bool | None = None  # draw one, in the art style; None decides by looking
     mirror: bool | None = None  # make both halves match; None decides by looking
+    parts: bool = False  # draw a photo's subject by its parts, not by its light
     box: Box | None = None  # where the subject is, if it has to be told
     spots: tuple[Spot, ...] = field(default=())
     effort: str = FULL
@@ -187,7 +189,18 @@ def make_sheet(image: Arr, settings: Settings) -> tuple[Sheet, str]:
     focus = _focus(settings.spots)
     # Aim a little under the limit: some parts always take more shapes than they should.
     room = settings.layers / 32
-    if subject is not None:
+    if subject is not None and settings.parts:
+        sheet = parts_sheet(
+            image,
+            subject,
+            parts_of(image, subject),
+            most=settings.colors - 1 if settings.colors else 7,
+            detail=settings.detail,
+        )
+        if settings.mirror is not False:
+            sheet = even_out(sheet, keep=None if focus is None else focus > MARKED)
+        sheet = replace(sheet, focus=focus)
+    elif subject is not None:
         budget = room * (14 + 20 * settings.detail)
         sheet = photo_sheet(
             image,

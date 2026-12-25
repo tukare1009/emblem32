@@ -20,7 +20,7 @@ from emblem32 import app as package
 from emblem32 import cli
 from emblem32.app import jobs, server
 from emblem32.app.store import BadRequest, Store, read_picture
-from emblem32.flat import Settings
+from emblem32.flat import Settings, parts
 from emblem32.kinds import KINDS
 from emblem32.simplify import square, within_reason
 
@@ -431,6 +431,28 @@ def test_the_subject_finder_is_fetched_only_when_asked(
 
     monkeypatch.setattr(server, "fetch_model", offline)
     assert "no network" in client.json("POST", "/api/finder", want=400)["error"]
+
+
+def test_the_part_finder_is_offered_and_fetched_only_when_asked(
+    client: Client, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(parts, "can_run", lambda: False)
+    assert client.json("GET", "/api/state")["parts"] == "none"
+    monkeypatch.setattr(parts, "can_run", lambda: True)
+    monkeypatch.setattr(parts, "has_files", lambda: False)
+    assert client.json("GET", "/api/state")["parts"] == "away"
+    got: list[str] = []
+    monkeypatch.setattr(parts, "fetch_parts", lambda: got.append("parts"))
+    assert client.json("POST", "/api/parts")["parts"] == "here"
+    assert got == ["parts"]
+
+    def offline() -> None:
+        raise OSError("no network")
+
+    monkeypatch.setattr(parts, "fetch_parts", offline)
+    assert "no network" in client.json("POST", "/api/parts", want=400)["error"]
+    assert server.read_settings({"parts": True}).parts
+    assert not server.read_settings({}).parts
 
 
 # Starting it

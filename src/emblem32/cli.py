@@ -165,6 +165,16 @@ def parser() -> argparse.ArgumentParser:
         help="match makes the left and right halves mirror each other",
     )
     flat.add_argument(
+        "--parts",
+        action="store_true",
+        help="photo: draw the subject by its parts, not by its light; needs emblem32[parts]",
+    )
+    flat.add_argument(
+        "--fetch-parts",
+        action="store_true",
+        help="download the model that finds parts, 45 MB, once",
+    )
+    flat.add_argument(
         "--subject",
         type=_box,
         metavar="LEFT,TOP,RIGHT,BOTTOM",
@@ -266,9 +276,20 @@ def _open_app(argv: list[str]) -> int:
 
 
 ART_ONLY = ("palette", "mustache")
-CLEAN_ONLY = ("detail", "halves", "subject")
+CLEAN_ONLY = ("detail", "halves", "subject", "parts")
 IDLE = {"clean": ART_ONLY, "cartoon": (*ART_ONLY, *CLEAN_ONLY), "art": ("colors", *CLEAN_ONLY)}
-FLAT_ONLY = ("effort", "detail", "kind", "halves", "subject", "fetch_finder", "style", *ART_ONLY)
+FLAT_ONLY = (
+    "effort",
+    "detail",
+    "kind",
+    "halves",
+    "subject",
+    "parts",
+    "fetch_finder",
+    "fetch_parts",
+    "style",
+    *ART_ONLY,
+)
 SHARED = ("image", "outdir", "engine", "seed", "layers", "colors", "focus")
 
 
@@ -291,6 +312,7 @@ def _check_flags(p: argparse.ArgumentParser, args: argparse.Namespace) -> None:
 def _draw_flat(args: argparse.Namespace, outdir: Path) -> int:
     from .flat import Settings, Spot, draw_emblem
     from .flat.face import can_run, face_models, fetch_face_models
+    from .flat.parts import fetch_parts
     from .flat.subject import fetch_model, model_path
     from .flat.write import write_emblem
 
@@ -303,6 +325,7 @@ def _draw_flat(args: argparse.Namespace, outdir: Path) -> int:
         palette=args.palette,
         mustache=args.mustache,
         mirror={"auto": None, "match": True, "free": False}[args.halves],
+        parts=args.parts,
         box=args.subject,
         spots=tuple(Spot(s.x / 100, s.y / 100, s.radius / 100, s.gain * 3 / 8) for s in args.focus),
         effort=args.effort,
@@ -312,6 +335,8 @@ def _draw_flat(args: argparse.Namespace, outdir: Path) -> int:
         if args.fetch_finder:
             fetch_model()
             fetch_face_models()
+        if args.fetch_parts:
+            fetch_parts()
         emblem = draw_emblem(square(within_reason(load_image(args.image))), settings)
         write_emblem(emblem, args.image.stem, outdir)
     except MemoryError:

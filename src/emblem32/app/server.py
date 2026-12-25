@@ -31,7 +31,7 @@ import cv2
 import numpy as np
 from PIL import Image
 
-from ..flat import Settings, Spot
+from ..flat import Settings, Spot, parts
 from ..flat.draw import render, svg, svg_path
 from ..flat.face import BROWS, EYES, LIPS, OVAL, can_run, face_models, fetch_face_models
 from ..flat.guide import page, text
@@ -139,6 +139,7 @@ def read_settings(asked: Json) -> Settings:
             palette=str(asked.get("palette", "ember")),
             mustache=None if asked.get("mustache") is None else bool(asked["mustache"]),
             mirror=None if asked.get("mirror") is None else bool(asked["mirror"]),
+            parts=bool(asked.get("parts", False)),
             effort=str(asked.get("effort", "full")),
             seed=int(_number(asked.get("seed", 0), 0, 10**6, "The seed")),
             box=None if box is None else tuple(_number(v, 0, 1, "The box") for v in box),  # type: ignore[arg-type]
@@ -243,6 +244,7 @@ class App:
         return {
             "emblems": emblems,
             "finder": model_path() is not None and (face_models() is not None or not can_run()),
+            "parts": "none" if not parts.can_run() else "here" if parts.has_files() else "away",
             "palettes": PALETTES,
             "phone": self.phone.url(),
             "building": [j.id for j in list(self.builder.jobs.values()) if not j.over],
@@ -517,6 +519,13 @@ def handler_for(app: App) -> type[BaseHTTPRequestHandler]:
                 raise BadRequest(f"The subject finder could not be fetched: {error}") from error
             return _json({"finder": True})
 
+        def get_parts(self) -> Reply:
+            try:
+                parts.fetch_parts()
+            except (OSError, ValueError) as error:
+                raise BadRequest(f"The part finder could not be fetched: {error}") from error
+            return _json({"parts": "here"})
+
         def open_phone(self) -> Reply:
             url = app.phone.open(type(self))
             emblem = str(self._asked().get("emblem", ""))
@@ -568,6 +577,7 @@ def handler_for(app: App) -> type[BaseHTTPRequestHandler]:
         ("GET", r"/api/jobs/(\w+)", Handler.events),
         ("DELETE", r"/api/jobs/(\w+)", Handler.stop),
         ("POST", "/api/finder", Handler.get_finder),
+        ("POST", "/api/parts", Handler.get_parts),
         ("POST", "/api/phone", Handler.open_phone),
         ("DELETE", "/api/phone", Handler.close_phone),
     ]
