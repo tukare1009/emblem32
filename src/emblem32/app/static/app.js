@@ -2,7 +2,7 @@ import { $, ask, clamp, h, s, say } from "./dom.js";
 import { cells, dial, emblem, grid, grips, handles, lay, layerPath, lie, picture, rgb, rulers, setShapes, shapeAlone, shapeHalf, shapeName, shapePlain, table } from "./draw.js";
 
 const SCREENS = ["picture", "emblem", "guide"];
-const START = { layers: 32, colors: 0, detail: 0.5, kind: "auto", style: "clean", palette: "ember", mustache: null, mirror: null, parts: false, spots: [], box: null };
+const START = { layers: 32, colors: 0, detail: 0.5, kind: "auto", style: "clean", palette: "ember", mustache: null, mirror: null, letters: true, parts: false, spots: [], box: null };
 const CHECK_EVERY = 5; // layers between two looks at the television
 
 const app = {
@@ -668,8 +668,8 @@ const fetchFinder = attempt(async (e) => {
   }
 });
 
-const finderNote = () => !app.state.finder && h("div", { class: "group" }, h("h2", {}, "Subject and face finder"),
-  h("p", { class: "note" }, "Photographs come out much better with small models that find the subject and the parts of a face. They are a 25 MB download, from the rembg project on GitHub and from Google's MediaPipe, and then run here."),
+const finderNote = () => !app.state.finder && h("div", { class: "group" }, h("h2", {}, "Subject, face and text finder"),
+  h("p", { class: "note" }, "Photographs come out much better with small models that find the subject and the parts of a face, and writing can be set in the game's own letters once it can be read. They are a 61 MB download, from the rembg project on GitHub, Google's MediaPipe and OpenCV's models on Hugging Face, and then run here."),
   h("button", { class: "act", id: "finder", onclick: fetchFinder }, "fetch the finder"));
 
 const fetchParts = attempt(async (e) => {
@@ -841,10 +841,17 @@ function showDraft() {
       see(0);
     },
   }, "mustache");
+  // The letters can be left out, if a pattern was taken for writing.
+  const writes = !isPortrait() && now && (now.writing || !app.asked.letters) && h("button", {
+    class: "act", id: "writing", "aria-pressed": String(app.asked.letters), onclick: () => {
+      app.asked.letters = !app.asked.letters;
+      see(0);
+    },
+  }, now.writing ? `writing: ${now.writing}` : "writing");
   const active = document.activeElement?.id, offered = ways();
   if (fresh && offered.length !== $("#ways").childElementCount) $("#ways").replaceChildren(...offered);
-  found.replaceChildren(h("span", { class: "k" }, "found"), see_, ...(lip ? [lip] : []));
-  if (active === "mustache") $("#mustache")?.focus();
+  found.replaceChildren(h("span", { class: "k" }, "found"), see_, ...(lip ? [lip] : []), ...(writes ? [writes] : []));
+  if (active === "mustache" || active === "writing") $(`#${active}`)?.focus();
 }
 
 function pictureScreen() {
@@ -1355,7 +1362,7 @@ function guideScreen() {
         h("span", { class: "count" }, `${app.step} of ${count}`), h("span", { class: "soft state" }, state),
         h("button", { class: "peek", id: "peek", "aria-label": "see it finished", onclick: finished }, emblem(v.layers))),
       h("div", { class: "what" }, h("button", { class: "plain", id: "again", "aria-label": "show the move again", onclick: perform }, shapePlain(step.shape_id)), h("div", {}, h("h1", {}, step.shape),
-        h("p", {}, step.copy ? `copy layer ${step.copy}${step.copy_color ? "" : ", then recolor"}` : `Tools, row ${step.row}, place ${step.column}`))),
+        h("p", {}, step.copy ? `copy layer ${step.copy}${step.copy_color ? "" : ", then recolor"}` : step.place))),
       h("dl", { class: "facts" },
         fact("color", chip(mine.color), h("span", { class: "triple" }, mine.color.map((x, i) => h("span", {}, h("i", {}, ["red", "green", "blue"][i]), x)))),
         whole
@@ -1370,7 +1377,7 @@ function guideScreen() {
       h("div", { class: "more" },
         !whole && h("p", {}, h("span", { class: "soft" }, "edges "), `${span(step.left, step.right, "right", "left")}, ${span(step.top, step.bottom, "up", "down")}`,
           h("span", { class: "soft" }, step.free ? "; needs free scale" : "; fixed scale")),
-        step.copy > 0 && h("p", { class: "soft" }, `Or take a new one: Tools, row ${step.row}, place ${step.column}.`),
+        step.copy > 0 && h("p", { class: "soft" }, `Or take a new one: ${step.place}.`),
         h("p", { class: "note" }, app.step % CHECK_EVERY === 0
           ? "Compare with the television after this one. It should look exactly like the square."
           : "The square shows how it should look after this layer. Lengths are grid cells from the center lines. The flags mark the edges, the cross marks the center."),

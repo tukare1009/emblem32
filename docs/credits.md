@@ -9,6 +9,9 @@
   and the multiclass selfie segmenter; Apache 2.0 by their model cards), downloaded from Google
   and not included here. They run on [LiteRT](https://github.com/google-ai-edge/LiteRT)
   (Apache 2.0).
+- Writing is found by the detector of [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) (PP-OCRv3) and
+  read by a CRNN, both as published in [OpenCV's model zoo](https://github.com/opencv/opencv_zoo) under Apache 2.0,
+  downloaded from Hugging Face and not included here.
 - Parts of a photographed subject are found, if you ask for it, by
   [MobileSAM](https://github.com/ChaoningZhang/MobileSAM) (Apache 2.0), in
   [Acly's conversion](https://huggingface.co/Acly/MobileSAM) for ONNX (MIT by its page), downloaded from

@@ -10,7 +10,7 @@ from dataclasses import replace
 import numpy as np
 
 from ..layers import Layer
-from ..shapes import SHAPE_IDS
+from ..shapes import LETTER_IDS, SHAPE_IDS
 from .build import Spot, to_layers
 from .compose import CENTER, FREE, PAIR, Chains, Look, Problem, Stack, improve, mirrored, settle
 from .draw import render
@@ -118,15 +118,29 @@ def _lights(layers: list[Layer], sheet: Sheet) -> int:
     """How many layers on top are finishing touches, such as the light in an eye.
 
     They are not in the flat drawing and may be smaller than the search allows, so it would
-    drop them or make them larger. They are set aside and put back.
+    drop them or make them larger. It has no letters either. All these are set aside and put back.
     """
     n = 0
     for v in layers[:0:-1]:
-        known = any(np.abs(_pose(v)[:4] - pose[:4]).max() < 0.002 for pose, _ in sheet.touches)
+        known = v.shape in LETTER_IDS or any(
+            np.abs(_pose(v)[:4] - pose[:4]).max() < 0.002 for pose, _ in sheet.touches
+        )
         if not known and min(v.sx, v.sy) >= Look().least:
             break
         n += 1
     return n
+
+
+def _unwritten(sheet: Sheet) -> Sheet:
+    """The flat drawing without its letters, which are never drawn again."""
+    if sheet.under is None:
+        return sheet
+    labels = sheet.labels.copy()
+    for shape, pose, _ in sheet.marks:
+        if SHAPE_IDS[shape] in LETTER_IDS:
+            seen = coverage(shape, pose, len(labels)) > 0
+            labels[seen] = sheet.under[seen]
+    return replace(sheet, labels=labels)
 
 
 def redraw(
@@ -147,6 +161,9 @@ def redraw(
     most = max(most, len(layers))
     last = len(layers) - _lights(layers, sheet)
     layers, lights = layers[:last], layers[last:]
+    if any(v.shape in LETTER_IDS for v in layers):
+        raise ValueError("a letter lies under another shape; move it to the top to redraw a part")
+    sheet = _unwritten(sheet)
     size = len(sheet.labels)
     y, x = (np.mgrid[:size, :size] + 0.5) / size
     inside = np.hypot(x - spot.x, y - spot.y) < spot.radius

@@ -18,6 +18,12 @@ both sides, such as a mouth or a whisker, is kept as drawing. A thin line betwee
 colors is taken out, since the colors already show that edge. The rest is split into parts
 by a watershed, and neighbors are merged by the color step across the border they share.
 
+**Writing** (`flat/text.py`) is dealt with before anything else. One network finds lines, another reads them,
+and only a reading it is almost certain of counts: in the pictures the limit was set on, words reached 0.99
+and more, windows and spokes that looked like letters 0.97 at most. The writing is then painted out, so the sheet is drawn as if it had never been
+there, and the letters go on top at the end, evenly set in their own proportions. The search itself never uses
+a letter: a stray E in a tiger would look like a mistake.
+
 **A photograph** (`flat/subject.py`, `flat/photo.py`, `flat/mirror.py`). The subject is
 found by a small network and its outline refined with GrabCut. If the subject is seen from
 the front, it is straightened and its two halves are averaged, which removes one-sided

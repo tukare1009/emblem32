@@ -17,6 +17,7 @@ from ..flat.build import Seen, look_at
 from ..flat.guide import steps
 from ..flat.redraw import redraw
 from ..layers import Layer
+from ..shapes import LETTER_IDS
 from .store import Json, Store, pack
 
 OVER = ("finished", "stopped", "failed")
@@ -114,6 +115,9 @@ def _part(job: Job, part: Part, on_step: OnStep) -> Json:
     if settings.kind == "auto" and settings.box is None and settings.style == "clean":
         # What it was taken for then, even if a finder fetched since would see something else.
         settings = replace(settings, kind=part.kind)
+    if not any(v.shape in LETTER_IDS for v in part.layers):
+        # Its writing, if any, was drawn with other shapes, and has to be again.
+        settings = replace(settings, letters=False)
     sheet = look_at(job.picture, settings).sheet
     most = settings.layers
     layers = redraw(part.layers, sheet, part.spot, most=most, seed=part.seed, on_step=on_step)

@@ -46,14 +46,25 @@ network until you close it again; until then it listens on this computer only. P
 ## Photographs
 
 Fetch the finder first, or most photographs come out badly. It is a few small models that find
-the subject and the parts of a face: a 25 MB download from the
-[rembg](https://github.com/danielgatis/rembg) project and from Google's
-[MediaPipe](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker), needed once.
+the subject and the parts of a face, and read writing: a 61 MB download from the
+[rembg](https://github.com/danielgatis/rembg) project, Google's
+[MediaPipe](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker) and
+[OpenCV's models](https://github.com/opencv/opencv_zoo) on Hugging Face, needed once.
 After that everything runs offline, and no picture leaves the computer. In the app, press *fetch the finder*.
 
 ```bash
 uv run emblem32 photo.jpg -o runs/photo --fetch-finder
 ```
+
+### Writing
+
+Once the finder is there, words and numbers in a picture are read and set in the editor's own letters and
+digits, one layer for each. Only what is read for sure: words and numbers of at least two characters, and a single one in line with them, larger than about a
+twentieth of the picture, in the Latin alphabet. Small letters become capitals, the only kind there is.
+At most half the layers go to writing. Faces, matching halves and the cartoon and art styles go without. If a
+pattern is taken for writing, press *writing* beside what was found in the app, or add `--no-letters`.
+
+In the editor letters are in a tab of their own, not under Tools, and may have to be unlocked by playing first.
 
 ### By its light or by its parts
 

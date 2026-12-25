@@ -39,6 +39,7 @@ from ..flat.outline import half_sizes
 from ..flat.redraw import has_ground
 from ..flat.sheet import Arr, Sheet
 from ..flat.subject import fetch_model, model_path
+from ..flat.text import fetch_reader, has_reader
 from ..kinds import PALETTES
 from ..layers import MAX_LAYERS
 from ..shapes import SHAPES
@@ -139,6 +140,7 @@ def read_settings(asked: Json) -> Settings:
             palette=str(asked.get("palette", "ember")),
             mustache=None if asked.get("mustache") is None else bool(asked["mustache"]),
             mirror=None if asked.get("mirror") is None else bool(asked["mirror"]),
+            letters=bool(asked.get("letters", True)),
             parts=bool(asked.get("parts", False)),
             effort=str(asked.get("effort", "full")),
             seed=int(_number(asked.get("seed", 0), 0, 10**6, "The seed")),
@@ -243,7 +245,9 @@ class App:
             )
         return {
             "emblems": emblems,
-            "finder": model_path() is not None and (face_models() is not None or not can_run()),
+            "finder": model_path() is not None
+            and (face_models() is not None or not can_run())
+            and has_reader(),
             "parts": "none" if not parts.can_run() else "here" if parts.has_files() else "away",
             "palettes": PALETTES,
             "phone": self.phone.url(),
@@ -310,6 +314,7 @@ class App:
             "kind": seen.kind,
             "glasses": seen.glasses,
             "mustache": seen.mustache,
+            "writing": seen.writing,
             "lines": [np.round(line, 3).tolist() for line in lines],
             "draft": "data:image/png;base64," + b64encode(out.getvalue()).decode(),
         }
@@ -515,6 +520,7 @@ def handler_for(app: App) -> type[BaseHTTPRequestHandler]:
             try:
                 fetch_model()
                 fetch_face_models()
+                fetch_reader()
             except (OSError, ValueError) as error:
                 raise BadRequest(f"The subject finder could not be fetched: {error}") from error
             return _json({"finder": True})

@@ -124,6 +124,12 @@ A mustache is found by weighing three signs: hair as the network names it, darkn
 
 Before a build the app shows the flat drawing the engine would aim for, about a second after any change of the crop or the settings. A build takes up to two minutes, and most of what goes wrong is decided in that drawing: a wrong subject, a stray patch, a face not found. The engine does one thing at a time, in one thread, since its parallel parts must not be entered twice; so there is no draft during a build. For the art style it is the middle one of the nine drafts a build compares, so the result can differ a little.
 
+## Letters only for writing
+
+**The editor's letters and digits are used for writing that was read, and for nothing else.** They were left out at first, because the search would use an E or a 7 wherever its outline happens to fit. Reading first avoids that. It was tried on seven pictures with writing, six of them signs made for the purpose, and the words in all seven were read. In one, a tilted 7 standing apart from its word was too uncertain and was drawn from other shapes. Three more signs with outlined letters were read as well; the outline is dropped, since it would cost a second layer for each letter. In 141 pictures without readable writing nothing was read, at a limit that was set by looking at the same pictures; nor in 78 others tried afterwards. It can still happen, so the letters can be switched off.
+
+The letters keep the game's proportions. Stretching each to the lettering in the picture made an I a block and let letters touch.
+
 ## Drawing a photo from its parts
 
 **Finding parts first did not win, so it is a choice and not the default.** The flat drawing of a photo is made from patches of light, so a leg and a shadow are the same thing to it. A small network that finds parts (MobileSAM, Apache 2.0) can tell a head, a shell or a wing, and a drawing was made from those: each part keeps its own color, two if it clearly has two, and stripes become a few bold lines. It was tuned on 21 photos and looked better there.

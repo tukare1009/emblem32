@@ -30,6 +30,7 @@ from .rows import with_rows
 from .sheet import SIZE, Arr, Sheet, drawn_sheet
 from .smooth import smooth
 from .subject import Box, find_subject
+from .text import Line, find_writing, with_writing, without_writing, written
 
 FULL, QUICK = "full", "quick"
 _EFFORT = {  # chains, coarse rounds, coarse moves, fine moves, fine working size
@@ -69,6 +70,7 @@ class Settings:
     palette: str = "ember"  # which poster, one of PALETTES
     mustache: bool | None = None  # draw one, in the art style; None decides by looking
     mirror: bool | None = None  # make both halves match; None decides by looking
+    letters: bool = True  # set writing in the editor's own letters and digits
     parts: bool = False  # draw a photo's subject by its parts, not by its light
     box: Box | None = None  # where the subject is, if it has to be told
     spots: tuple[Spot, ...] = field(default=())
@@ -171,6 +173,31 @@ def _focused(sheet: Sheet, settings: Settings) -> Sheet:
 
 def make_sheet(image: Arr, settings: Settings) -> tuple[Sheet, str]:
     """The flat drawing an emblem is built from, and what kind of picture it was taken for."""
+    lines, blank, rest = _written(image, settings)
+    sheet, kind = _drawing(blank, rest)
+    if lines and kind == "face":  # a word on a cap or a shirt is not what the picture is about
+        return _drawing(image, settings)
+    return (with_writing(sheet, lines, settings.colors or 0) if lines else sheet), kind
+
+
+def _written(image: Arr, settings: Settings) -> tuple[list[Line], Arr, Settings]:
+    """What is written in the picture, the picture without it, and what is left to draw it with."""
+    if (
+        not settings.letters
+        or settings.style != "clean"
+        or settings.kind == "face"
+        or settings.mirror
+    ):
+        return [], image, settings
+    lines = find_writing(image, min(settings.layers // 2, settings.layers - 8))
+    if not lines:
+        return [], image, settings
+    # Writing reads one way only, so what it stands on is not mirrored either.
+    left = settings.layers - sum(len(v.says) for v in lines)
+    return lines, without_writing(image, lines), replace(settings, layers=left, mirror=False)
+
+
+def _drawing(image: Arr, settings: Settings) -> tuple[Sheet, str]:
     kind, subject = "face" if settings.style != "clean" else settings.kind, None
     if kind == "face" or (kind == "auto" and settings.box is None and not looks_drawn(image)):
         person = _person(image, settings)
@@ -250,6 +277,7 @@ class Seen:
     face: Face | None = None
     glasses: bool = False
     mustache: bool = False
+    writing: str = ""  # what was read, and is set in the editor's letters
 
 
 def look_at(image: Image.Image | Arr, settings: Settings) -> Seen:
@@ -259,7 +287,7 @@ def look_at(image: Image.Image | Arr, settings: Settings) -> Seen:
     if settings.style != "art":
         sheet, kind = make_sheet(pixels, settings)
         person = _person(pixels, settings) if kind == "face" else None
-        return Seen(sheet, kind, person[0] if person else None)
+        return Seen(sheet, kind, person[0] if person else None, writing=written(sheet))
     person = _person(pixels, settings)
     assert person is not None  # it is an error in this style
     face, parts, models = person

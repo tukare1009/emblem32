@@ -29,9 +29,15 @@ uv run emblem32 app
 
 Needs Python 3.12 or later and [uv](https://docs.astral.sh/uv/). It runs on the CPU, offline: no picture
 leaves your computer, except to a phone you let in. For photographs, press *fetch the finder* first: a
-25 MB download, once, that finds the subject and the parts of a face.
+61 MB download, once, that finds the subject and the parts of a face, and reads writing.
 
 ![The guide on a phone, in the dark and the light theme](docs/images/app-phone.webp)
+
+## Writing
+
+Words and numbers in a picture are read, and set in the game's own letters and digits.
+
+![Three signs, each with its emblem beside it](docs/images/letters.png)
 
 ## Faces
 

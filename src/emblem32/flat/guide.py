@@ -12,7 +12,7 @@ from html import escape
 import numpy as np
 
 from ..layers import Layer
-from ..shapes import SHAPES
+from ..shapes import SHAPES, TOOL_IDS
 from .draw import path_attributes, placed
 from .outline import half_sizes
 
@@ -22,7 +22,15 @@ PER_ROW = 5  # shapes in a row of the editor's Tools tab
 # A new shape keeps its own proportions until free scale is used.
 _OWN = {shape: float(half[0] / half[1]) for shape, half in half_sizes().items()}
 # The data file keeps the order of the Tools tab.
-_ORDER = {shape: i for i, shape in enumerate(SHAPES)}
+_ORDER = {shape: i for i, shape in enumerate(TOOL_IDS)}
+
+
+def _place(shape: str) -> str:
+    """Where the editor keeps a shape. Letters are easy to find by themselves."""
+    if shape not in _ORDER:
+        return "Type, among the letters and digits"
+    row, column = divmod(_ORDER[shape], PER_ROW)
+    return f"Tools, row {row + 1}, place {column + 1}"
 
 
 @dataclass(frozen=True)
@@ -32,8 +40,7 @@ class Step:
     layer: int  # as the game numbers them: 1 is the bottom
     shape: str
     shape_id: str
-    row: int  # where the shape is in the Tools tab
-    column: int
+    place: str  # where the editor keeps the shape
     red: int
     green: int
     blue: int
@@ -74,8 +81,7 @@ def steps(layers: list[Layer]) -> list[Step]:
                 layer=number,
                 shape=SHAPES[v.shape].name,
                 shape_id=v.shape,
-                row=_ORDER[v.shape] // PER_ROW + 1,
-                column=_ORDER[v.shape] % PER_ROW + 1,
+                place=_place(v.shape),
                 red=r,
                 green=g,
                 blue=b,
@@ -131,7 +137,7 @@ class _Words:
 
 
 def _words(s: Step) -> _Words:
-    where = f"Tools, row {s.row}, place {s.column}"
+    where = s.place
     if s.copy:
         where += f", or copy layer {s.copy}" + ("" if s.copy_color else " and recolor it")
     if s.whole:
