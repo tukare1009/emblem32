@@ -56,6 +56,21 @@ def _read(image: Arr, where: Arr) -> Arr:
     return out
 
 
+def straightened(image: Arr, subject: Arr, focus: Arr | None) -> tuple[Arr, Arr, Arr | None]:
+    """The picture, its subject and the marks, turned and moved so that the subject mirrors
+    about the middle as well as it can."""
+    size = (SIZE, SIZE)
+    light = oklab(cv2.resize(image, size, interpolation=cv2.INTER_AREA)).astype(np.float32)[..., 0]
+    inside = cv2.resize(subject.astype(np.float32), size, interpolation=cv2.INTER_AREA)
+    read = face_front(light, inside > 0.5, sure=True)
+    assert read is not None  # it does not refuse when sure
+    fine = cv2.resize(read, image.shape[1::-1]) * (image.shape[0] / SIZE)
+    if focus is not None:
+        focus = _read(focus.astype(np.float32), read)
+        focus = np.maximum(focus, focus[:, ::-1])
+    return _read(image, fine), _read(inside, read) > 0.5, focus
+
+
 def _drop_specks(labels: Arr, lab: Arr, inside: Arr, least: float, keep: Arr | None) -> Arr:
     """Drop small regions unless they stand out strongly or lie within `keep`."""
     for _ in range(6):

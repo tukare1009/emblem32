@@ -20,10 +20,10 @@ from .compose import Chains, Look, Problem, Stack, improve, settle
 from .dots import with_dots
 from .draw import render
 from .face import PARTS, Face, can_run, face_models, find_face, has_mustache, is_human, name_parts
-from .mirror import center, even_out
+from .mirror import center, even_out, matched
 from .outline import coverage
 from .parts import parts_of, parts_sheet
-from .photo import photo_sheet
+from .photo import photo_sheet, straightened
 from .portrait import portrait_sheet
 from .poster import best_poster, poster_sheet, value
 from .rows import with_rows
@@ -190,15 +190,23 @@ def make_sheet(image: Arr, settings: Settings) -> tuple[Sheet, str]:
     # Aim a little under the limit: some parts always take more shapes than they should.
     room = settings.layers / 32
     if subject is not None and settings.parts:
+        if settings.mirror is True:
+            image, subject, focus = straightened(image, subject, focus)
+        keep = None if focus is None else focus > MARKED
         sheet = parts_sheet(
             image,
             subject,
             parts_of(image, subject),
             most=settings.colors - 1 if settings.colors else 7,
             detail=settings.detail,
+            keep=keep,
         )
-        if settings.mirror is not False:
-            sheet = even_out(sheet, keep=None if focus is None else focus > MARKED)
+        if settings.mirror is True:
+            sheet = matched(sheet)
+        elif settings.mirror is None:
+            sheet = even_out(sheet, keep=keep)
+        if room < 1:
+            sheet = fit_budget(sheet, room * (24 + 20 * settings.detail), focus)
         sheet = replace(sheet, focus=focus)
     elif subject is not None:
         budget = room * (14 + 20 * settings.detail)

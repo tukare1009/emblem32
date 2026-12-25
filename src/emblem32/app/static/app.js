@@ -673,13 +673,14 @@ const finderNote = () => !app.state.finder && h("div", { class: "group" }, h("h2
   h("button", { class: "act", id: "finder", onclick: fetchFinder }, "fetch the finder"));
 
 const fetchParts = attempt(async (e) => {
+  const asker = app.entry?.id;
   e.target.disabled = true;
   e.target.textContent = "fetching";
   try {
     await ask("POST", "/api/parts", {});
     drafts = new Map();
     app.look = null;
-    app.asked.parts = true;
+    if (app.entry?.id === asker) app.asked.parts = true;
     say("The part finder is ready.");
   } finally {
     await refresh();
@@ -690,12 +691,13 @@ const fetchParts = attempt(async (e) => {
 /** The two ways to draw a photograph's subject. Neither is better for every picture, so both are offered. */
 function ways() {
   const a = app.asked, can = app.state.parts;
+  const fetch_ = [h("p", { class: "note" }, "A photograph can also be drawn by its parts, such as a head, a wing or a wheel. That takes a 45 MB model, MobileSAM, from Hugging Face, which then runs here."),
+    h("button", { class: "act", id: "parts-finder", onclick: fetchParts }, "fetch the part finder")];
   const photo = !isPortrait() && (app.look?.kind === "photo" || (a.parts && app.look?.wrong));
   if (!photo || (can === "none" && !a.parts)) return [];
-  if (can === "away") return [h("p", { class: "note" }, "A photograph can also be drawn by its parts, such as a head, a wing or a wheel. That takes a 45 MB model, MobileSAM, from Hugging Face, which then runs here."),
-    h("button", { class: "act", id: "parts-finder", onclick: fetchParts }, "fetch the part finder")];
+  if (can === "away" && !a.parts) return fetch_;
   return [pick("follow", [["light", false], ["parts", true]], a.parts, (v) => (a.parts = v)),
-    h("p", { class: "note" }, "The light on the subject, or its parts. Try both and keep the drawing you like better.")];
+    h("p", { class: "note" }, "The light on the subject, or its parts. Try both and keep the drawing you like better."), ...(can === "away" ? fetch_ : [])];
 }
 
 // Picture

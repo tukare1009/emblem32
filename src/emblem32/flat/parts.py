@@ -28,8 +28,14 @@ _FILES = {  # and the SHA-256 each must have
         "8976b90a87ba50a6a72217a5ff994f7d25ce16f2229fcc1ed259e1294c622ffe"
     ),
 }
-NO_RUNTIME = "drawing by parts needs onnxruntime: pip install 'emblem32[parts]'"
-NO_FILES = "drawing by parts needs a part finder of 45 MB that is not here yet"
+NO_RUNTIME = (
+    "drawing by parts needs ONNX Runtime: uv sync --extra parts, or pip install onnxruntime"
+)
+NO_FILES = (
+    "drawing by parts needs the part finder, a 45 MB download: add --fetch-parts once, "
+    "or press the button in the app"
+)
+_MASK = 2 * SIZE  # finer than this, a mask is only memory
 _VIVID = np.array([1, 1.15, 1.15])
 
 
@@ -51,16 +57,19 @@ def fetch_parts() -> None:
 
 @lru_cache(maxsize=1)
 def _sessions(encoder: str, decoder: str) -> tuple[Any, Any]:
-    import onnxruntime
+    try:
+        import onnxruntime
 
-    options = onnxruntime.SessionOptions()
-    # As many threads as the search takes, and none that wait by spinning.
-    options.intra_op_num_threads = get_num_threads()
-    options.add_session_config_entry("session.intra_op.allow_spinning", "0")
-    cpu = ["CPUExecutionProvider"]
-    first, second = (
-        onnxruntime.InferenceSession(f, options, providers=cpu) for f in (encoder, decoder)
-    )
+        options = onnxruntime.SessionOptions()
+        # As many threads as the search takes, and none that wait by spinning.
+        options.intra_op_num_threads = get_num_threads()
+        options.add_session_config_entry("session.intra_op.allow_spinning", "0")
+        cpu = ["CPUExecutionProvider"]
+        first, second = (
+            onnxruntime.InferenceSession(f, options, providers=cpu) for f in (encoder, decoder)
+        )
+    except Exception as error:  # its errors share no type of their own
+        raise ValueError(f"the part finder does not run here: {error}") from error
     return first, second
 
 
@@ -137,6 +146,11 @@ def find_parts(image: Arr, subject: Arr, points: int = 14) -> list[Arr]:
         if 0.002 < share < 0.75 and (cells & small).sum() > 0.85 * cells.sum():
             full = np.zeros((size, size), bool)
             full[close] = cv2.resize(mask, (side, side), interpolation=cv2.INTER_LINEAR) > 0
+            if size > _MASK:
+                part = cv2.resize(
+                    full.astype(np.float32), (_MASK, _MASK), interpolation=cv2.INTER_AREA
+                )
+                full = part > 0.5
             out.append(full)
     return sorted(out, key=lambda m: -int(m.sum()))
 
@@ -367,10 +381,10 @@ class _Drawing:
                 continue
             (a, b), r = cv2.minEnclosingCircle(cv2.findNonZero(m.astype(np.uint8)))
             far = np.hypot(x - a, y - b)
-            ring, core = m & (far > 0.55 * r) & (far < 0.9 * r), far < 0.4 * r
+            ring, core = m & (far > 0.55 * r) & (far < 0.9 * r), far < max(0.4 * r, 4.8)
             if m.sum() < 0.7 * np.pi * r * r or not ring.any() or not core.any():
                 continue
-            if np.median(self.raw[ring][:, 0]) - np.median(self.raw[core][:, 0]) > 0.1:
+            if r > 7 and np.median(self.raw[ring][:, 0]) - np.median(self.raw[core][:, 0]) > 0.1:
                 self.paint(core, np.array([0.1, 0, 0]))
 
     def stripes(self, fewest: int = 5, most: int = 9) -> None:
@@ -405,6 +419,17 @@ class _Drawing:
                 base = self.colors[i]
                 self.paint(drawn & m, [max(base[0] - 0.3, 0.1), *(base[1:] * 0.4)])
 
+    def marked(self, keep: Arr) -> None:
+        """What was marked by hand keeps a lighter and a darker color of its own."""
+        fine = remove_texture(self.raw[nearest(self.inside)], 1.2, 2)
+        for i in np.unique(self.where[keep & self.inside]):
+            here = self.where == i
+            usual, spot = np.median(self.raw[here], 0), here & keep
+            off = spot & (distance(fine, usual) > 0.1)
+            for side in (fine[..., 0] >= usual[0], fine[..., 0] < usual[0]):
+                if (off & side).sum() > 12:
+                    self.paint(off & side, np.median(fine[off & side], 0) * _VIVID)
+
     def join(self, most: int) -> tuple[Arr, Arr]:
         """Labels and colors, once alike colors that never touch have become one."""
         colors = np.array(self.colors)
@@ -417,7 +442,7 @@ class _Drawing:
             for (a, b), c in zip(pairs, count, strict=True):
                 if c > 6 and float(distance(colors[a], colors[b])) > 0.03:
                     touch |= {(int(a), int(b)), (int(b), int(a))}
-        while len(left := sorted(set(group.values()))) > 2:
+        while len(left := sorted(set(group.values()))) > min(2, most):
             near = {(group[a], group[b]) for a, b in touch}
             free = [(a, b) for k, a in enumerate(left) for b in left[:k] if (a, b) not in near]
             if not free and len(left) > most:  # as asked, even if two that touch become one
@@ -450,12 +475,18 @@ def _stretch(colors: Arr, share: Arr) -> Arr:
 
 
 def parts_sheet(
-    image: Arr, subject: Arr, masks: list[Arr], *, most: int = 7, detail: float = 0.5
+    image: Arr,
+    subject: Arr,
+    masks: list[Arr],
+    *,
+    most: int = 7,
+    detail: float = 0.5,
+    keep: Arr | None = None,
 ) -> Sheet:
     """A sheet from a square uint8 photograph, a mask of its subject and masks of its parts.
 
     `most` is the number of colors in the subject; the ground has one more. More `detail`
-    keeps smaller parts.
+    keeps smaller parts. `keep` is where something was marked by hand.
     """
     drawing = _Drawing(image, subject, masks, least=0.004 * 4 ** (1 - 2 * detail))
     drawing.first_colors()
@@ -464,6 +495,8 @@ def parts_sheet(
     drawing.head()
     drawing.round_eyes()
     drawing.stripes()
+    if keep is not None:
+        drawing.marked(keep)
     labels, colors = drawing.join(most)
     inside, raw = drawing.inside, drawing.raw
     share = np.bincount(labels[inside], minlength=len(colors)) / max(drawing.area, 1)
@@ -477,6 +510,6 @@ def parts_sheet(
             ground = np.array([0.38, *ground[1:]])  # a white subject stands on a darker one
         labels[~inside] = len(colors)
         colors = np.vstack([colors, ground])
-    labels = _despeckle(labels, 60)
+    labels = _despeckle(labels, 60, keep)
     sheet = Sheet(labels, unoklab(colors), drawing.picture, ground=~inside)
     return replace(sheet.with_labels(labels), ground=~inside)

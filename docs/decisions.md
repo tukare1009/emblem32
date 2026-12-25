@@ -132,4 +132,4 @@ It was then frozen and tried on 60 photos nobody had seen, of subjects that are 
 
 On the second question, which one resembles the photo more, the new one won 34 to 15 (p = 0.009). That was a guard, not the question that decides, so it changes nothing here. The new way lost mostly where it cut a head into pieces.
 
-Each way won on many pictures, and which one is easy to see in the draft before anything is built. So the app offers both for a photograph and starts with the light. The network runs on ONNX Runtime, an optional install, because PyTorch is far larger; 97 of 98 parts that mattered on the tuning photos came out the same in both.
+Each way won on many pictures, and which one is easy to see in the draft before anything is built. So the app offers both for a photograph and starts with the light. The network runs on ONNX Runtime, an optional install, because PyTorch is far larger; 97 of 98 parts that mattered on the tuning photos came out the same in both. One fault was mended after the trial: a small eye lost its dark middle. Nothing else in the drawing changed at the usual settings.

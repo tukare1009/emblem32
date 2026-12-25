@@ -9,10 +9,10 @@ import numpy as np
 import pytest
 
 from emblem32.flat import parts
-from emblem32.flat.build import Settings, make_sheet
+from emblem32.flat.build import Settings, Spot, make_sheet
 from emblem32.flat.color import distance, oklab
 from emblem32.flat.parts import find_parts, parts_of, parts_sheet
-from emblem32.flat.sheet import Arr
+from emblem32.flat.sheet import Arr, Sheet, regions_of
 
 SIDE = 512
 Y, X = np.mgrid[:SIDE, :SIDE]
@@ -37,6 +37,14 @@ def animal() -> tuple[Arr, Arr, list[Arr]]:
     image[body], image[head] = (120, 80, 50), (128, 86, 55)
     image[eye], image[disc(0.7, 0.3, 0.014)] = (230, 200, 60), (15, 15, 15)
     return image, body | head, [head, eye]
+
+
+def make_parts(image: Arr, subject: Arr, masks: list[Arr], settings: Settings) -> Sheet:
+    """The whole way, with the subject and its parts given."""
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr("emblem32.flat.build.find_subject", lambda *_: subject)
+        patch.setattr("emblem32.flat.build.parts_of", lambda *_: masks)
+        return make_sheet(image, settings)[0]
 
 
 def at(sheet: Any, x: float, y: float) -> Arr:
@@ -64,8 +72,49 @@ def test_a_subject_without_parts_is_still_drawn() -> None:
 
 def test_colors_are_no_more_than_asked() -> None:
     image, subject, masks = animal()
-    for most in (2, 3):
+    for most in (1, 2, 3):
         assert len(parts_sheet(image, subject, masks, most=most).palette) <= most + 1
+
+
+def test_a_marked_spot_is_kept() -> None:
+    image, subject, masks = animal()
+    spot = disc(0.35, 0.68, 0.016)
+    image[spot] = 245
+    lost, kept = (
+        make_parts(image, subject, masks, Settings(kind="photo", parts=True, spots=spots))
+        for spots in ((), (Spot(0.35, 0.68, 0.03),))
+    )
+    body = at(lost, 0.35, 0.68)[0]
+    assert abs(body - at(lost, 0.35, 0.8)[0]) < 0.02
+    assert at(kept, 0.35, 0.68)[0] > body + 0.2
+
+
+def test_halves_match_when_told_to() -> None:
+    image, subject, masks = animal()
+    sheet = make_parts(image, subject, masks, Settings(kind="photo", parts=True, mirror=True))
+    assert sheet.axis == 0.5
+    assert (sheet.labels == sheet.labels[:, ::-1]).all()
+
+
+def test_fewer_layers_get_a_plainer_drawing() -> None:
+    image, subject, _ = animal()
+    masks = [disc(0.27 + 0.1 * (k % 4), 0.5 + 0.1 * (k // 4), 0.035) for k in range(12)]
+    for k, m in enumerate(masks):
+        image[m] = [(225, 205, 90), (30, 60, 110), (170, 40, 40)][k % 3]
+    few, many = (
+        make_parts(image, subject, masks, Settings(kind="photo", parts=True, layers=n))
+        for n in (6, 32)
+    )
+    assert regions_of(few.labels).max() < regions_of(many.labels).max() - 2
+
+
+def test_a_small_eye_keeps_its_dark_middle() -> None:
+    image, subject, _ = animal()
+    image[disc(0.7, 0.3, 0.035)] = (128, 86, 55)
+    eye = disc(0.7, 0.3, 0.025)
+    image[eye], image[disc(0.7, 0.3, 0.01)] = (230, 200, 60), (15, 15, 15)
+    sheet = parts_sheet(image, subject, [disc(0.68, 0.32, 0.15), eye])
+    assert at(sheet, 0.7, 0.3)[0] < 0.25
 
 
 def test_several_long_dark_lines_become_stripes() -> None:

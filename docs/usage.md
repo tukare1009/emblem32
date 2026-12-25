@@ -70,7 +70,7 @@ uv run emblem32 photo.jpg -o runs/photo-parts --parts --fetch-parts
 ```
 
 In the app, *follow: light or parts* then shows beside a photograph, and the draft changes with it. It does nothing
-for faces, drawings and scenes.
+for faces, drawings and scenes. With fewer than 32 layers the drawing is thinned out to fit.
 
 ## Faces
 
