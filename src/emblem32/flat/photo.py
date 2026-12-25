@@ -120,13 +120,15 @@ def photo_sheet(
     budget: float = 20,
     focus: Arr | None = None,
     mirror: bool | None = None,
+    calm: bool = False,
 ) -> Sheet:
     """A sheet from a square uint8 photograph and a mask of its subject.
 
     `tones` is the number of colors in the subject; the ground has one more, and very dark
     eyes and marked spots may each add another unless `most` forbids it. `focus` is a
     (SIZE, SIZE) map, 1 where nothing is asked for and more where detail matters. `mirror`
-    makes the two halves match; None does so for a subject seen from the front.
+    makes the two halves match; None does so for a subject seen from the front. `calm` asks
+    for broader patches and less contrast within them.
     """
     size = (SIZE, SIZE)
     small = cv2.resize(image, size, interpolation=cv2.INTER_AREA)
@@ -163,7 +165,10 @@ def photo_sheet(
     low, high = np.percentile(light[inside], (2, 98))
     gain = np.clip(high - low, 0.58, 0.8) / max(high - low, 0.05)
     middle = np.clip((low + high) / 2, 0.42, 0.62)
-    stretched = (light - (low + high) / 2) * gain + middle + 0.9 * min(gain, 1.6) * (light - around)
+    local = 0.5 if calm else 0.9
+    stretched = (
+        (light - (low + high) / 2) * gain + middle + local * min(gain, 1.6) * (light - around)
+    )
     lab[..., 0] = np.clip(stretched, 0.08, 0.97)
     lab = np.stack([soften(lab[..., i], 1.2) for i in range(3)], -1)
 
@@ -201,7 +206,8 @@ def photo_sheet(
     gap = np.minimum(((lab[:, :, None] * _CHROMA - centers[None, None]) ** 2).sum(-1), 0.05)
     close = np.clip(features, 0, 1)
     votes = [
-        (1 - close) * soften(gap[..., k], 4.5) + (0.3 + close) * soften(gap[..., k], 1.4)
+        (1 - close) * soften(gap[..., k], 6 if calm else 4.5)
+        + (0.3 + close) * soften(gap[..., k], 1.4)
         for k in range(tones)
     ]
     labels = np.stack(votes).argmin(0).astype(np.uint8)

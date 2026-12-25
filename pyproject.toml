@@ -84,7 +84,7 @@ strict = true
 files = ["src", "examples", "tests"]
 
 [[tool.mypy.overrides]]
-module = ["transformers.*", "ai_edge_litert.*"]
+module = ["onnxruntime.*", "transformers.*", "ai_edge_litert.*"]
 ignore_missing_imports = true
 
 # Compiled by Numba, which infers the types of local variables itself.
