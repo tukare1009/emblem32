@@ -126,7 +126,7 @@ Before a build the app shows the flat drawing the engine would aim for, about a 
 
 ## Letters only for writing
 
-**The editor's letters and digits are used for writing that was read, and for nothing else.** They were left out at first, because the search would use an E or a 7 wherever its outline happens to fit. Reading first avoids that. It was tried on seven pictures with writing, six of them signs made for the purpose, and the words in all seven were read. In one, a tilted 7 standing apart from its word was too uncertain and was drawn from other shapes. In 141 pictures without readable writing nothing was read, at a limit that was set by looking at the same pictures. So how often it misreads a new picture is not known, and it can be switched off.
+**The editor's letters and digits are used for writing that was read, and for nothing else.** They were left out at first, because the search would use an E or a 7 wherever its outline happens to fit. Reading first avoids that. It was tried on seven pictures with writing, six of them signs made for the purpose, and the words in all seven were read. In one, a tilted 7 standing apart from its word was too uncertain and was drawn from other shapes. In 141 pictures without readable writing nothing was read, at a limit that was set by looking at the same pictures; nor in 78 others tried afterwards. It can still happen, so the letters can be switched off.
 
 The letters keep the game's proportions. Stretching each to the lettering in the picture made an I a block and let letters touch.
 
