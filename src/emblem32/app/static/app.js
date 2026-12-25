@@ -694,8 +694,8 @@ function ways() {
   if (!photo || (can === "none" && !a.parts)) return [];
   if (can === "away") return [h("p", { class: "note" }, "A photograph can also be drawn by its parts, such as a head, a wing or a wheel. That takes a 45 MB model, MobileSAM, from Hugging Face, which then runs here."),
     h("button", { class: "act", id: "parts-finder", onclick: fetchParts }, "fetch the part finder")];
-  return [pick("drawn by", [["light", false], ["parts", true]], a.parts, (v) => (a.parts = v)),
-    h("p", { class: "note" }, "Try both and keep the drawing you like better.")];
+  return [pick("follow", [["light", false], ["parts", true]], a.parts, (v) => (a.parts = v)),
+    h("p", { class: "note" }, "The light on the subject, or its parts. Try both and keep the drawing you like better.")];
 }
 
 // Picture

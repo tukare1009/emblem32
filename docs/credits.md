@@ -9,6 +9,11 @@
   and the multiclass selfie segmenter; Apache 2.0 by their model cards), downloaded from Google
   and not included here. They run on [LiteRT](https://github.com/google-ai-edge/LiteRT)
   (Apache 2.0).
+- Parts of a photographed subject are found, if you ask for it, by
+  [MobileSAM](https://github.com/ChaoningZhang/MobileSAM) (Apache 2.0), in
+  [Acly's conversion](https://huggingface.co/Acly/MobileSAM) for ONNX (MIT by its page), downloaded from
+  Hugging Face and not included here. It runs on [ONNX Runtime](https://github.com/microsoft/onnxruntime) (MIT),
+  an optional install.
 - Optional models for the torch engine, downloaded from their publishers and not included
   here: [DINOv2 small](https://huggingface.co/facebook/dinov2-small) and
   [SAM ViT-B](https://huggingface.co/facebook/sam-vit-base), both Apache 2.0, and

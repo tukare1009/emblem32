@@ -25,6 +25,13 @@ light. Texture is smoothed away while edges stay, contrast is raised at the size
 feature, and k-means picks the tones. The ground becomes one color that keeps its hue and
 moves in lightness until the subject's outline shows.
 
+**A photograph by its parts** (`flat/parts.py`), if asked for. A network (MobileSAM) is asked about a grid
+of points on the subject, and the masks it is sure of are kept once each. Every part gets one color,
+the vivid half of its own, or two if it clearly has two. Parts that touch are pushed apart in
+lightness. A large part gets one plain shadow, what no part covers gets soft tones, the likeliest head
+a light side, a round part with a dark middle an eye, and many long dark lines become a few bold ones. Alike
+colors that never touch then become one.
+
 **A face** (`flat/face.py`, `flat/portrait.py`, `flat/marks.py`). Small networks find the face,
 478 points on it, and what is hair, skin, neck and clothes. Each of those is painted in one to
 three tones. Then come the features, a little larger than life: brows, eyes, the shadow under
