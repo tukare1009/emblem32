@@ -2,7 +2,7 @@ import { $, ask, clamp, h, s, say } from "./dom.js";
 import { cells, dial, emblem, grid, grips, handles, lay, layerPath, lie, picture, rgb, rulers, setShapes, shapeAlone, shapeHalf, shapeName, shapePlain, table } from "./draw.js";
 
 const SCREENS = ["picture", "emblem", "guide"];
-const START = { layers: 32, colors: 0, detail: 0.5, kind: "auto", style: "clean", palette: "ember", mustache: null, mirror: null, spots: [], box: null };
+const START = { layers: 32, colors: 0, detail: 0.5, kind: "auto", style: "clean", palette: "ember", mustache: null, mirror: null, parts: false, spots: [], box: null };
 const CHECK_EVERY = 5; // layers between two looks at the television
 
 const app = {
@@ -119,6 +119,7 @@ function firstToDo() {
 const wish = () => ({
   ...app.asked, colors: app.asked.colors < 2 ? 0 : app.asked.colors, box: boxCounts() ? app.asked.box : null,
   kind: isPortrait() ? "face" : app.asked.kind,
+  parts: app.asked.parts && !isPortrait() && ["auto", "photo"].includes(app.asked.kind),
 });
 
 let starting = false; // a second press before the server has answered is the same press
@@ -671,6 +672,34 @@ const finderNote = () => !app.state.finder && h("div", { class: "group" }, h("h2
   h("p", { class: "note" }, "Photographs come out much better with small models that find the subject and the parts of a face. They are a 25 MB download, from the rembg project on GitHub and from Google's MediaPipe, and then run here."),
   h("button", { class: "act", id: "finder", onclick: fetchFinder }, "fetch the finder"));
 
+const fetchParts = attempt(async (e) => {
+  const asker = app.entry?.id;
+  e.target.disabled = true;
+  e.target.textContent = "fetching";
+  try {
+    await ask("POST", "/api/parts", {});
+    drafts = new Map();
+    app.look = null;
+    if (app.entry?.id === asker) app.asked.parts = true;
+    say("The part finder is ready.");
+  } finally {
+    await refresh();
+    draw();
+  }
+});
+
+/** The two ways to draw a photograph's subject. Neither is better for every picture, so both are offered. */
+function ways() {
+  const a = app.asked, can = app.state.parts;
+  const fetch_ = [h("p", { class: "note" }, "A photograph can also be drawn by its parts, such as a head, a wing or a wheel. That takes a 45 MB model, MobileSAM, from Hugging Face, which then runs here."),
+    h("button", { class: "act", id: "parts-finder", onclick: fetchParts }, "fetch the part finder")];
+  const photo = !isPortrait() && (app.look?.kind === "photo" || (a.parts && app.look?.wrong));
+  if (!photo || (can === "none" && !a.parts)) return [];
+  if (can === "away" && !a.parts) return fetch_;
+  return [pick("follow", [["light", false], ["parts", true]], a.parts, (v) => (a.parts = v)),
+    h("p", { class: "note" }, "The light on the subject, or its parts. Try both and keep the drawing you like better."), ...(can === "away" ? fetch_ : [])];
+}
+
 // Picture
 
 const pick = (label, options, value, set) => h("div", { class: "row" }, h("span", { class: "k" }, label),
@@ -812,7 +841,8 @@ function showDraft() {
       see(0);
     },
   }, "mustache");
-  const active = document.activeElement?.id;
+  const active = document.activeElement?.id, offered = ways();
+  if (fresh && offered.length !== $("#ways").childElementCount) $("#ways").replaceChildren(...offered);
   found.replaceChildren(h("span", { class: "k" }, "found"), see_, ...(lip ? [lip] : []));
   if (active === "mustache") $("#mustache")?.focus();
 }
@@ -831,6 +861,7 @@ function pictureScreen() {
       app.tool === "subject" && a.box && reset("clear the box", () => (a.box = null))),
     h("div", { class: "group" }, h("h2", {}, "Build it"),
       h("div", { id: "found", class: "row" }),
+      h("div", { id: "ways" }, ...ways()),
       pick("style", [["clean", "clean"], ["cartoon", "cartoon"], ["art", "art"]], a.style, set("style")),
       a.style === "cartoon" && h("p", { class: "note" }, "For faces: whole, plain parts and larger features. Leave the hair and the shoulders in."),
       isArt() && h("p", { class: "note" }, "For faces: light and shadow in the colors of a poster. Crop close to the face. It takes a minute or two."),

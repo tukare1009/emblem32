@@ -8,6 +8,8 @@ why in [decisions.md](decisions.md), and how it is judged in
 
 - **Animals seen whole or from the side.** A lying lion, a tiger with a cub, an elephant and a
   turtle keep an outline and lose what is inside it. Faces from the front do far better.
+- **Photos drawn by their parts** can cut a head into pieces, and two animals close together become a
+  muddle. Drawing by the light is the default for that reason.
 - **Eyes.** Small eyes close under a brow or a hat brim are lost, as on the wizard. The finder
   only looks for a pair of small marks on an even subject. Marking them by hand works.
 - **Paintings and engravings.** A picture without one clear subject turns into patches, and so
@@ -46,5 +48,5 @@ why in [decisions.md](decisions.md), and how it is judged in
    times in ten; six in ten takes 160 or more.
 3. Place one emblem in the game by hand from its guide, and correct whatever is off.
 4. Find eyes that touch other lines.
-5. Hold a shape in the middle of an even subject to the center line. It can end up a tenth of a
-   cell beside it.
+5. Drawing photos by their parts without cutting up heads, then another blind trial on new pictures. The
+   last one did not show it to be better than following the light; see [decisions.md](decisions.md).

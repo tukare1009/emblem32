@@ -123,3 +123,13 @@ A mustache is found by weighing three signs: hair as the network names it, darkn
 ## The app shows a draft
 
 Before a build the app shows the flat drawing the engine would aim for, about a second after any change of the crop or the settings. A build takes up to two minutes, and most of what goes wrong is decided in that drawing: a wrong subject, a stray patch, a face not found. The engine does one thing at a time, in one thread, since its parallel parts must not be entered twice; so there is no draft during a build. For the art style it is the middle one of the nine drafts a build compares, so the result can differ a little.
+
+## Drawing a photo from its parts
+
+**Finding parts first did not win, so it is a choice and not the default.** The flat drawing of a photo is made from patches of light, so a leg and a shadow are the same thing to it. A small network that finds parts (MobileSAM, Apache 2.0) can tell a head, a shell or a wing, and a drawing was made from those: each part keeps its own color, two if it clearly has two, and stripes become a few bold lines. It was tuned on 21 photos and looked better there.
+
+It was then frozen and tried on 60 photos nobody had seen, of subjects that are not symmetric. Both sides used the same closer crop, and four fresh judges, a model and not people, saw each pair in both orders. As the cleaner cartoon emblem the new one won 32, today's won 25, and 3 had no clear side (two-sided sign test, p = 0.43). All 16 controls were right. The rule, written before any build, asked for p < 0.05.
+
+On the second question, which one resembles the photo more, the new one won 34 to 15 (p = 0.009). That was a guard, not the question that decides, so it changes nothing here. The new way lost mostly where it cut a head into pieces.
+
+Each way won on many pictures, and which one is easy to see in the draft before anything is built. So the app offers both for a photograph and starts with the light. The network runs on ONNX Runtime, an optional install, because PyTorch is far larger; 97 of 98 parts that mattered on the tuning photos came out the same in both. One fault was mended after the trial: a small eye lost its dark middle. Nothing else in the drawing changed at the usual settings.

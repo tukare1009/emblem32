@@ -64,6 +64,17 @@ def even_out(sheet: Sheet, least: float = 0.0035, keep: Arr | None = None) -> Sh
     return replace(sheet.with_labels(out), axis=axis, lopsided=bool(solid.any()))
 
 
+def matched(sheet: Sheet) -> Sheet:
+    """Both halves the same about the middle, whatever it takes: the half nearer the picture."""
+    size = len(sheet.labels)
+    color, source = oklab(sheet.palette), oklab(sheet.source)
+    x = np.arange(size)
+    halves = [np.minimum(x, size - 1 - x), np.maximum(x, size - 1 - x)]
+    best = min(halves, key=lambda h: float(((color[sheet.labels[:, h]] - source) ** 2).sum()))
+    ground = None if sheet.ground is None else sheet.ground[:, best]
+    return replace(sheet.with_labels(sheet.labels[:, best]), axis=0.5, ground=ground)
+
+
 def center(sheet: Sheet) -> Sheet:
     """Slide a mirrored subject onto the canvas's center line, the strongest line in the editor."""
     if sheet.axis is None:

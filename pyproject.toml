@@ -1,6 +1,6 @@
 [project]
 name = "emblem32"
-version = "0.5.0"
+version = "0.6.0"
 description = "Rebuild an image as at most 32 emblem-editor shapes, with a layer-by-layer guide for copying it by hand."
 readme = "README.md"
 requires-python = ">=3.12"
@@ -29,6 +29,7 @@ dependencies = [
 
 [project.optional-dependencies]
 torch = ["torch>=2.6", "scipy>=1.13"]
+parts = ["onnxruntime>=1.20"]
 models = ["emblem32[torch]", "torchvision>=0.21", "transformers>=4.50"]
 
 [project.scripts]
@@ -84,7 +85,7 @@ strict = true
 files = ["src", "examples", "tests"]
 
 [[tool.mypy.overrides]]
-module = ["transformers.*", "ai_edge_litert.*"]
+module = ["onnxruntime.*", "transformers.*", "ai_edge_litert.*"]
 ignore_missing_imports = true
 
 # Compiled by Numba, which infers the types of local variables itself.

@@ -38,6 +38,7 @@ network until you close it again; until then it listens on this computer only. P
 | `--focus X,Y` | A small thing was lost. What lies there is kept, whatever it costs. In percent; repeatable |
 | `--detail 0` to `1` | It is too busy, or too bare |
 | `--colors N`, `--layers N` | You want fewer |
+| `--parts` | A photograph came out as patches and you want a head, a wing or a wheel instead. See [below](#by-its-light-or-by-its-parts) |
 | `--subject L,T,R,B` | The wrong thing was cut out of a photograph |
 | `--halves match` or `free` | The two halves should mirror each other, or should not. A face has its own rules, so this and `--detail` do nothing for one |
 | `--kind face`, `photo`, `drawing` or `scene` | It took the picture for something else. In the app, press the right one next to the finished emblem |
@@ -53,6 +54,23 @@ After that everything runs offline, and no picture leaves the computer. In the a
 ```bash
 uv run emblem32 photo.jpg -o runs/photo --fetch-finder
 ```
+
+### By its light or by its parts
+
+A photograph's subject is normally drawn by the light on it. It can also be drawn by its parts, such as a
+head, a wing or a wheel, each in a color of its own. Neither is better for every picture: in
+[a blind trial](decisions.md#drawing-a-photo-from-its-parts) on 60 photographs the parts won 32 and
+the light 25. The parts tend to look more like the photograph, and can cut a head into pieces. So try both.
+
+This needs one more install and one more download, 45 MB, once:
+
+```bash
+uv sync --extra parts
+uv run emblem32 photo.jpg -o runs/photo-parts --parts --fetch-parts
+```
+
+In the app, *follow: light or parts* then shows beside a photograph, and the draft changes with it. It does nothing
+for faces, drawings and scenes. With fewer than 32 layers the drawing is thinned out to fit.
 
 ## Faces
 
