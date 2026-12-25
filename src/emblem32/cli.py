@@ -165,6 +165,12 @@ def parser() -> argparse.ArgumentParser:
         help="match makes the left and right halves mirror each other",
     )
     flat.add_argument(
+        "--letters",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="set writing in the picture in the editor's own letters and digits",
+    )
+    flat.add_argument(
         "--parts",
         action="store_true",
         help="photo: draw the subject by its parts, not by its light; needs emblem32[parts]",
@@ -183,7 +189,7 @@ def parser() -> argparse.ArgumentParser:
     flat.add_argument(
         "--fetch-finder",
         action="store_true",
-        help="download the models that find subjects and faces in photographs, 25 MB, once",
+        help="download the models that find subjects, faces and writing in pictures, 61 MB, once",
     )
 
     cpu = p.add_argument_group("cpu engine and final refinement")
@@ -276,7 +282,7 @@ def _open_app(argv: list[str]) -> int:
 
 
 ART_ONLY = ("palette", "mustache")
-CLEAN_ONLY = ("detail", "halves", "subject", "parts")
+CLEAN_ONLY = ("detail", "halves", "subject", "parts", "letters")
 IDLE = {"clean": ART_ONLY, "cartoon": (*ART_ONLY, *CLEAN_ONLY), "art": ("colors", *CLEAN_ONLY)}
 FLAT_ONLY = (
     "effort",
@@ -285,6 +291,7 @@ FLAT_ONLY = (
     "halves",
     "subject",
     "parts",
+    "letters",
     "fetch_finder",
     "fetch_parts",
     "style",
@@ -314,6 +321,7 @@ def _draw_flat(args: argparse.Namespace, outdir: Path) -> int:
     from .flat.face import can_run, face_models, fetch_face_models
     from .flat.parts import fetch_parts
     from .flat.subject import fetch_model, model_path
+    from .flat.text import fetch_reader, has_reader
     from .flat.write import write_emblem
 
     settings = Settings(
@@ -325,6 +333,7 @@ def _draw_flat(args: argparse.Namespace, outdir: Path) -> int:
         palette=args.palette,
         mustache=args.mustache,
         mirror={"auto": None, "match": True, "free": False}[args.halves],
+        letters=args.letters,
         parts=args.parts,
         box=args.subject,
         spots=tuple(Spot(s.x / 100, s.y / 100, s.radius / 100, s.gain * 3 / 8) for s in args.focus),
@@ -335,6 +344,7 @@ def _draw_flat(args: argparse.Namespace, outdir: Path) -> int:
         if args.fetch_finder:
             fetch_model()
             fetch_face_models()
+            fetch_reader()
         if args.fetch_parts:
             fetch_parts()
         emblem = draw_emblem(square(within_reason(load_image(args.image))), settings)
@@ -349,6 +359,8 @@ def _draw_flat(args: argparse.Namespace, outdir: Path) -> int:
     if emblem.kind != "drawing" and lacking:
         _say("Photographs come out better with the finder of subjects and faces: add")
         _say("--fetch-finder once.")
+    elif not has_reader():
+        _say("Writing is set in the game's own letters once --fetch-finder has been added.")
     _say(
         f"{len(emblem.layers)} layers, {len(emblem.colors)} colors, a {emblem.kind}, "
         f"{emblem.seconds:.0f}s -> {outdir}"

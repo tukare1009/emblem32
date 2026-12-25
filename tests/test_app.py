@@ -422,9 +422,10 @@ def test_the_subject_finder_is_fetched_only_when_asked(
     got: list[str] = []
     monkeypatch.setattr(server, "fetch_model", lambda: got.append("subject"))
     monkeypatch.setattr(server, "fetch_face_models", lambda: got.append("face"))
+    monkeypatch.setattr(server, "fetch_reader", lambda: got.append("text"))
     assert client.json("POST", "/api/finder")["finder"] is True
 
-    assert got == ["subject", "face"]
+    assert got == ["subject", "face", "text"]
 
     def offline() -> None:
         raise OSError("no network")

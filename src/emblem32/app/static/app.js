@@ -2,7 +2,7 @@ import { $, ask, clamp, h, s, say } from "./dom.js";
 import { cells, dial, emblem, grid, grips, handles, lay, layerPath, lie, picture, rgb, rulers, setShapes, shapeAlone, shapeHalf, shapeName, shapePlain, table } from "./draw.js";
 
 const SCREENS = ["picture", "emblem", "guide"];
-const START = { layers: 32, colors: 0, detail: 0.5, kind: "auto", style: "clean", palette: "ember", mustache: null, mirror: null, parts: false, spots: [], box: null };
+const START = { layers: 32, colors: 0, detail: 0.5, kind: "auto", style: "clean", palette: "ember", mustache: null, mirror: null, letters: true, parts: false, spots: [], box: null };
 const CHECK_EVERY = 5; // layers between two looks at the television
 
 const app = {
@@ -668,8 +668,8 @@ const fetchFinder = attempt(async (e) => {
   }
 });
 
-const finderNote = () => !app.state.finder && h("div", { class: "group" }, h("h2", {}, "Subject and face finder"),
-  h("p", { class: "note" }, "Photographs come out much better with small models that find the subject and the parts of a face. They are a 25 MB download, from the rembg project on GitHub and from Google's MediaPipe, and then run here."),
+const finderNote = () => !app.state.finder && h("div", { class: "group" }, h("h2", {}, "Subject, face and text finder"),
+  h("p", { class: "note" }, "Photographs come out much better with small models that find the subject and the parts of a face, and writing can be set in the game's own letters once it can be read. They are a 61 MB download, from the rembg project on GitHub, Google's MediaPipe and OpenCV's models on Hugging Face, and then run here."),
   h("button", { class: "act", id: "finder", onclick: fetchFinder }, "fetch the finder"));
 
 const fetchParts = attempt(async (e) => {
@@ -841,10 +841,17 @@ function showDraft() {
       see(0);
     },
   }, "mustache");
+  // The letters can be left out, if a pattern was taken for writing.
+  const writes = !isPortrait() && now && (now.writing || !app.asked.letters) && h("button", {
+    class: "act", id: "writing", "aria-pressed": String(app.asked.letters), onclick: () => {
+      app.asked.letters = !app.asked.letters;
+      see(0);
+    },
+  }, now.writing ? `writing: ${now.writing}` : "writing");
   const active = document.activeElement?.id, offered = ways();
   if (fresh && offered.length !== $("#ways").childElementCount) $("#ways").replaceChildren(...offered);
-  found.replaceChildren(h("span", { class: "k" }, "found"), see_, ...(lip ? [lip] : []));
-  if (active === "mustache") $("#mustache")?.focus();
+  found.replaceChildren(h("span", { class: "k" }, "found"), see_, ...(lip ? [lip] : []), ...(writes ? [writes] : []));
+  if (active === "mustache" || active === "writing") $(`#${active}`)?.focus();
 }
 
 function pictureScreen() {

@@ -19,7 +19,7 @@ def centroid(mask: Array) -> tuple[float, float]:
 
 
 def test_library_has_sixty_placeable_shapes_and_no_studio_mark() -> None:
-    assert len(SHAPE_IDS) == 60
+    assert len(SHAPE_IDS) == 60 + 36  # tools, then letters and digits
     assert "treyarch" not in SHAPES
 
 

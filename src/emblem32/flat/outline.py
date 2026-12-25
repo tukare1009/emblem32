@@ -6,16 +6,14 @@ the discrete Green's theorem is a signed sum of row prefix sums at the points wh
 outline crosses each pixel row. The inside is never visited.
 """
 
-import json
 import math
-from importlib.resources import files
 from typing import Any
 
 import cv2
 import numpy as np
 from numba import njit
 
-from ..shapes import SHAPE_IDS, SHAPES
+from ..shapes import SHAPE_IDS, SHAPES, TOOL_IDS, raw_shapes
 
 # Shapes that never read as a clean part of something else.
 UNUSED = {
@@ -26,7 +24,7 @@ UNUSED = {
     "half-short-hair",
     "paint-splash",
 }
-POOL = np.array([i for i, s in enumerate(SHAPE_IDS) if s not in UNUSED], np.int64)
+POOL = np.array([i for i, s in enumerate(TOOL_IDS) if s not in UNUSED], np.int64)
 
 Arr = np.ndarray[Any, Any]
 
@@ -90,7 +88,7 @@ def _area(p: Arr) -> float:
 
 
 def half_sizes() -> dict[str, Arr]:
-    raw = json.loads((files("emblem32") / "data" / "shapes.json").read_text(encoding="utf-8"))
+    raw = raw_shapes("shapes.json") | raw_shapes("letters.json")
     return {
         k: np.array([(v["bounds"][2] - v["bounds"][0]) / 2, (v["bounds"][3] - v["bounds"][1]) / 2])
         for k, v in raw.items()

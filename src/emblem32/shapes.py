@@ -11,6 +11,7 @@ import math
 import re
 from dataclasses import dataclass
 from importlib.resources import files
+from typing import Any
 
 import numpy as np
 from PIL import Image, ImageDraw
@@ -56,8 +57,14 @@ def _signed_area(points: list[Point]) -> float:
     return sum(x0 * y1 - x1 * y0 for (x0, y0), (x1, y1) in pairs) / 2.0
 
 
-def _load() -> dict[str, Shape]:
-    raw = json.loads((files("emblem32") / "data" / "shapes.json").read_text(encoding="utf-8"))
+def raw_shapes(file: str) -> dict[str, Any]:
+    text = (files("emblem32") / "data" / file).read_text(encoding="utf-8")
+    out: dict[str, Any] = json.loads(text)
+    return out
+
+
+def _load(file: str) -> dict[str, Shape]:
+    raw = raw_shapes(file)
     shapes = {}
     for shape_id, entry in raw.items():
         x0, y0, x1, y1 = entry["bounds"]
@@ -78,8 +85,11 @@ def _load() -> dict[str, Shape]:
     return shapes
 
 
-SHAPES = _load()
-SHAPE_IDS = sorted(SHAPES)
+_TOOLS, _LETTERS = _load("shapes.json"), _load("letters.json")
+SHAPES = _TOOLS | _LETTERS
+TOOL_IDS = sorted(_TOOLS)  # what an engine may build with
+LETTER_IDS = sorted(_LETTERS)  # only for writing that was read in the picture
+SHAPE_IDS = [*TOOL_IDS, *LETTER_IDS]
 
 
 def render_mask(
