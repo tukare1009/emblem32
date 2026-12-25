@@ -1362,7 +1362,7 @@ function guideScreen() {
         h("span", { class: "count" }, `${app.step} of ${count}`), h("span", { class: "soft state" }, state),
         h("button", { class: "peek", id: "peek", "aria-label": "see it finished", onclick: finished }, emblem(v.layers))),
       h("div", { class: "what" }, h("button", { class: "plain", id: "again", "aria-label": "show the move again", onclick: perform }, shapePlain(step.shape_id)), h("div", {}, h("h1", {}, step.shape),
-        h("p", {}, step.copy ? `copy layer ${step.copy}${step.copy_color ? "" : ", then recolor"}` : `Tools, row ${step.row}, place ${step.column}`))),
+        h("p", {}, step.copy ? `copy layer ${step.copy}${step.copy_color ? "" : ", then recolor"}` : step.place))),
       h("dl", { class: "facts" },
         fact("color", chip(mine.color), h("span", { class: "triple" }, mine.color.map((x, i) => h("span", {}, h("i", {}, ["red", "green", "blue"][i]), x)))),
         whole
@@ -1377,7 +1377,7 @@ function guideScreen() {
       h("div", { class: "more" },
         !whole && h("p", {}, h("span", { class: "soft" }, "edges "), `${span(step.left, step.right, "right", "left")}, ${span(step.top, step.bottom, "up", "down")}`,
           h("span", { class: "soft" }, step.free ? "; needs free scale" : "; fixed scale")),
-        step.copy > 0 && h("p", { class: "soft" }, `Or take a new one: Tools, row ${step.row}, place ${step.column}.`),
+        step.copy > 0 && h("p", { class: "soft" }, `Or take a new one: ${step.place}.`),
         h("p", { class: "note" }, app.step % CHECK_EVERY === 0
           ? "Compare with the television after this one. It should look exactly like the square."
           : "The square shows how it should look after this layer. Lengths are grid cells from the center lines. The flags mark the edges, the cross marks the center."),

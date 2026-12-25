@@ -177,7 +177,7 @@ def make_sheet(image: Arr, settings: Settings) -> tuple[Sheet, str]:
     sheet, kind = _drawing(blank, rest)
     if lines and kind == "face":  # a word on a cap or a shirt is not what the picture is about
         return _drawing(image, settings)
-    return (with_writing(sheet, lines) if lines else sheet), kind
+    return (with_writing(sheet, lines, settings.colors or 0) if lines else sheet), kind
 
 
 def _written(image: Arr, settings: Settings) -> tuple[list[Line], Arr, Settings]:

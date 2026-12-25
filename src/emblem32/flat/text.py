@@ -5,6 +5,7 @@ Writing is found and read first, then painted out, so nothing else tries to draw
 go on top at the end, each a layer of its own.
 """
 
+import itertools
 import math
 from dataclasses import dataclass, replace
 from functools import lru_cache
@@ -40,6 +41,7 @@ _GAP = 0.12  # least space between two letters, as a share of their height
 _SIDE = 736  # what the detector looks at
 _TALL = 96  # height a line is straightened to
 _LEAST = 0.045  # lower letters than this, as a share of the canvas, cannot be read at a glance
+_PLAIN, _ALIKE = 0.5, 0.3  # how far the ink must look like the letters it was read as
 _SURE = 0.98  # mean certainty of the characters of a line; windows and spokes reach 0.97
 
 
@@ -103,23 +105,44 @@ def _read(net: cv2.dnn.Net, line: Arr) -> tuple[str, float, list[float]]:
     return says, float(np.mean(sureness)) if says else 0.0, places
 
 
-def _ink(line: Arr) -> Arr:
-    """Where the writing is in a straightened line, with a rim of ground around it."""
+def _inks(line: Arr, tones: int) -> list[tuple[Arr, Arr]]:
+    """Where the writing may be in a straightened line, with a rim of ground around it, and all
+    that belongs to it, such as an outline in a third color."""
     lab = oklab(line).astype(np.float32)
     cv2.setRNGSeed(3)
     _, which, _ = cv2.kmeans(  # type: ignore[call-overload]
-        lab.reshape(-1, 3), 2, None, (3, 30, 1e-4), 3, cv2.KMEANS_PP_CENTERS
+        lab.reshape(-1, 3), tones, None, (3, 30, 1e-4), 3, cv2.KMEANS_PP_CENTERS
     )
-    first = which.reshape(line.shape[:2]) == 0
-    rim = np.r_[first[0], first[-1], first[:, 0], first[:, -1]]
-    out: Arr = first if rim.mean() < 0.5 else ~first
+    which = which.reshape(line.shape[:2])
+    rim = np.r_[which[0], which[-1], which[:, 0], which[:, -1]]
+    ground = int(np.bincount(rim, minlength=tones).argmax())
+    # An outline may be too thin for a tone of its own, so it is whatever is not ground.
+    other = _inside(distance(lab, np.median(lab[which == ground], 0)) > 0.08)
+    reach = np.ones((2 * (_TALL // 8) + 1,) * 2, np.uint8)
+    out = []
+    for i in range(tones):
+        ink = _within(which == i, lab)
+        if i != ground and ink.any():
+            near = cv2.dilate(ink.astype(np.uint8), reach) > 0
+            out.append((ink, ink | (other & near)))
+    return out
+
+
+def _inside(mask: Arr) -> Arr:
+    """The parts of a mask that do not run off the line."""
+    _, part = cv2.connectedComponents(mask.astype(np.uint8))
+    ends = np.unique(np.r_[part[0], part[-1], part[:, 0], part[:, -1]])
+    out: Arr = mask & ~np.isin(part, ends[ends > 0])
+    return out
+
+
+def _within(out: Arr, lab: Arr) -> Arr:
+    """One color of a line without what runs in from beyond a sign."""
     if out.any():
         # What lies beyond the edge of a sign may be nearer to the ink than to the sign. It
         # runs off the line, and is not quite the ink's color.
         off = out & (distance(lab, np.median(lab[out], 0)) > 0.08)
-        _, part = cv2.connectedComponents(off.astype(np.uint8))
-        ends = np.unique(np.r_[part[0], part[-1], part[:, 0], part[:, -1]])
-        out &= ~np.isin(part, ends[ends > 0])
+        out = out & (~off | _inside(off))
     return out
 
 
@@ -169,7 +192,7 @@ def _set(
     """
     gaps = [b[0] - a[1] for a, b in zip(old, old[1:], strict=False)]
     usual = float(np.median(gaps)) if gaps else 0.0
-    breaks = [i + 1 for i, g in enumerate(gaps) if g > usual + 0.3 * tall]
+    breaks = [i + 1 for i, g in enumerate(gaps) if g > usual + 0.2 * tall]
     words = list(zip([0, *breaks], [*breaks, len(old)], strict=True))
     room = [old[b - 1][1] - old[a][0] - (b - a - 1) * _GAP * tall for a, b in words]
     stretch = min(r / sum(natural[a:b]) for r, (a, b) in zip(room, words, strict=True))
@@ -202,10 +225,20 @@ def _line(image: Arr, corners: Arr, net: cv2.dnn.Net) -> Line | None:
     says, sure, places = _read(net, line)
     if not says or sure < _SURE:
         return None
-    ink = _ink(line)
-    boxes = _characters(ink, places)
-    if boxes is None:
+    best = None
+    for tones in (2, 3):
+        for ink, whole in _inks(line, tones):
+            boxes = _characters(ink, places)
+            if boxes is None:
+                continue
+            match = _likeness(ink, boxes, says)
+            if best is None or match > best[0] + 0.1:
+                best = match, ink, whole, boxes
+        if best is not None and best[0] > _PLAIN:
+            break  # else the letters may have an outline, or share a color with something
+    if best is None or best[0] < _ALIKE:
         return None
+    match, ink, whole, boxes = best
     # One line has one height. Capitals are all there is, so small letters become them.
     top = float(np.percentile([b[1] for b in boxes], 25))
     bottom = float(np.percentile([b[3] for b in boxes], 75))
@@ -215,7 +248,6 @@ def _line(image: Arr, corners: Arr, net: cv2.dnn.Net) -> Line | None:
     placed = _set([(b[0], b[2]) for b in boxes], [_WIDTH[c] * tall for c in says], tall)
     if placed is None:
         return None
-    match = _likeness(ink, boxes, says)
     back = np.linalg.inv(move)
     along = (top_right - top_left) / wide
     turn = math.atan2(along[1], along[0])
@@ -228,7 +260,7 @@ def _line(image: Arr, corners: Arr, net: cv2.dnn.Net) -> Line | None:
     core = cv2.erode(ink.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
     color = np.median(oklab(line)[core if core.sum() > 30 else ink], 0)
     where = cv2.warpPerspective(
-        ink.astype(np.uint8) * 255, back, (size, size), flags=cv2.INTER_LINEAR
+        whole.astype(np.uint8) * 255, back, (size, size), flags=cv2.INTER_LINEAR
     )
     return Line(says, tuple(poses), color, where > 60, sure, match)
 
@@ -286,20 +318,29 @@ def without_writing(image: Arr, lines: list[Line]) -> Arr:
 
 
 def written(sheet: Sheet) -> str:
-    """What the letters on a sheet say, a word for each line."""
-    out, before = "", None
-    for shape, pose, _ in sheet.marks:
-        c = _SAYS.get(shape)
-        if c is None:
-            continue
-        if before is not None and abs(before[3] - pose[3]) + abs(before[4] - pose[4]) > 1e-9:
-            out += " "
-        out, before = out + c, pose
+    """What the letters on a sheet say, word by word."""
+    marks = [(_SAYS[shape], pose) for shape, pose, _ in sheet.marks if shape in _SAYS]
+    if not marks:
+        return ""
+    # How far each letter stands from the one before, and nothing where a new line begins.
+    gaps: list[float | None] = []
+    for (_, a), (_, b) in zip(marks, marks[1:], strict=False):
+        x, y = b[:2] - a[:2]
+        along = x * math.cos(a[4]) + y * math.sin(a[4])
+        across = y * math.cos(a[4]) - x * math.sin(a[4])
+        same = np.allclose(a[3:5], b[3:5]) and along > 0 and abs(across) < 0.5 * a[3]
+        gaps.append((along - a[2] - b[2]) / a[3] if same else None)
+    out, usual = marks[0][0], 0.0
+    for i, ((c, _), gap) in enumerate(zip(marks[1:], gaps, strict=True)):
+        if i == 0 or gaps[i - 1] is None:
+            line = list(itertools.takewhile(lambda g: g is not None, gaps[i:]))
+            usual = float(np.median(np.array(line, float))) if line else 0.0
+        out += c if gap is not None and gap < usual + 0.45 else " " + c
     return out.upper()
 
 
-def with_writing(sheet: Sheet, lines: list[Line]) -> Sheet:
-    """The sheet with the lines on top, a layer for each character."""
+def with_writing(sheet: Sheet, lines: list[Line], most: int = 0) -> Sheet:
+    """The sheet with the lines on top, a layer for each character, in `most` colors if any."""
     size, palette = len(sheet.labels), sheet.palette
     labels, marks = sheet.labels.copy(), list(sheet.marks)
     for line in lines:
@@ -314,7 +355,11 @@ def with_writing(sheet: Sheet, lines: list[Line]) -> Sheet:
             color[0] = np.clip(ground[0] + (0.35 if up else -0.35), 0.05, 0.97)
         gaps = distance(oklab(palette), color)
         index = int(gaps.argmin())
-        if gaps[index] > 0.05:
+        used = np.unique([*np.unique(labels), *(m[2] for m in marks)])
+        if most and len(used) + (gaps[index] > 0.05 or index not in used) > most:
+            # No color to spare: of those there are, the one that is seen best.
+            index = int(used[distance(oklab(palette)[used], ground).argmax()])
+        elif gaps[index] > 0.05:
             palette, index = np.vstack([palette, unoklab(color[None])]), len(palette)
         for c, pose, cover in zip(line.says, poses, covers, strict=True):
             labels[cover] = index

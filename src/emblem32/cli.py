@@ -359,7 +359,12 @@ def _draw_flat(args: argparse.Namespace, outdir: Path) -> int:
     if emblem.kind != "drawing" and lacking:
         _say("Photographs come out better with the finder of subjects and faces: add")
         _say("--fetch-finder once.")
-    elif not has_reader():
+    elif (
+        settings.letters
+        and settings.style == "clean"
+        and emblem.kind != "face"
+        and not (settings.mirror or has_reader())
+    ):
         _say("Writing is set in the game's own letters once --fetch-finder has been added.")
     _say(
         f"{len(emblem.layers)} layers, {len(emblem.colors)} colors, a {emblem.kind}, "

@@ -10,7 +10,7 @@ why in [decisions.md](decisions.md), and how it is judged in
   turtle keep an outline and lose what is inside it. Faces from the front do far better.
 - **Photos drawn by their parts** can cut a head into pieces, and two animals close together become a
   muddle. Drawing by the light is the default for that reason.
-- **Writing.** A single character on its own, very small, curved or handwritten lettering, and other alphabets are not read. The
+- **Writing.** A single character on its own, very small, steep, curved or handwritten lettering, and other alphabets are not read. The
   letters look like the game's, not like the picture's.
 - **Eyes.** Small eyes close under a brow or a hat brim are lost, as on the wizard. The finder
   only looks for a pair of small marks on an even subject. Marking them by hand works.
@@ -50,6 +50,5 @@ why in [decisions.md](decisions.md), and how it is judged in
    times in ten; six in ten takes 160 or more.
 3. Place one emblem in the game by hand from its guide, and correct whatever is off.
 4. Find eyes that touch other lines.
-5. Drawing photos by their parts more simply, then another blind trial on new pictures. By the engine's own
-   estimate, 50 of 62 such drawings need more than 32 shapes, half of them over 53. The
+5. Drawing photos by their parts more simply, then another blind trial on new pictures. The
    last one did not show it to be better than following the light; see [decisions.md](decisions.md).

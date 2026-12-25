@@ -19,8 +19,8 @@ colors is taken out, since the colors already show that edge. The rest is split 
 by a watershed, and neighbors are merged by the color step across the border they share.
 
 **Writing** (`flat/text.py`) is dealt with before anything else. One network finds lines, another reads them,
-and only a reading it is almost certain of counts: words reached 0.99 and more, windows and spokes that
-looked like letters 0.97 at most. The writing is then painted out, so the sheet is drawn as if it had never been
+and only a reading it is almost certain of counts: in the pictures the limit was set on, words reached 0.99
+and more, windows and spokes that looked like letters 0.97 at most. The writing is then painted out, so the sheet is drawn as if it had never been
 there, and the letters go on top at the end, evenly set in their own proportions. The search itself never uses
 a letter: a stray E in a tiger would look like a mistake.
 

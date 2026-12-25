@@ -3,20 +3,23 @@
 import hashlib
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import cv2
 import numpy as np
 import pytest
 
+from emblem32.app import jobs
 from emblem32.flat import text
 from emblem32.flat.build import Settings, Spot, draw_emblem, look_at, make_sheet
 from emblem32.flat.color import oklab
+from emblem32.flat.guide import steps
 from emblem32.flat.outline import POOL
 from emblem32.flat.redraw import redraw
 from emblem32.flat.sheet import Arr
 from emblem32.flat.text import find_writing, with_writing, without_writing, written
-from emblem32.layers import SearchConfig
+from emblem32.layers import Layer, SearchConfig
 from emblem32.shapes import LETTER_IDS, SHAPE_IDS, TOOL_IDS, render_mask
 
 SIDE, HIGH = 512, 0.12
@@ -82,6 +85,76 @@ def test_what_is_not_surely_a_word_is_left_alone(reader: dict[str, Any]) -> None
     assert find_writing(image, 2) == []  # no room for three
     reader["text"] = "i"
     assert find_writing(image, 16) == []
+
+
+def test_outlined_letters_keep_their_own_color(reader: dict[str, Any]) -> None:
+    image = np.full((SIDE, SIDE, 3), (190, 30, 30), np.uint8)
+    letters = np.zeros((SIDE, SIDE), np.uint8)
+    for shape, at in PLACES.items():
+        letters[render_mask(shape, at, 0.5, 0.045, HIGH / 2, 0, SIDE) > 0.5] = 1
+    image[cv2.dilate(letters, np.ones((9, 9), np.uint8)) > 0] = (10, 10, 10)
+    image[letters > 0] = WHITE
+    (line,) = find_writing(image, 16)
+    assert line.color[0] > 0.9
+    clean = without_writing(image, [line])
+    assert np.abs(clean.astype(int) - (190, 30, 30)).max() < 40
+
+
+def test_ink_unlike_the_letters_read_is_left_alone(
+    reader: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(text, "_likeness", lambda *_: 0.2)
+    assert find_writing(picture(), 16) == []
+
+
+def test_writing_keeps_to_the_colors_asked_for(reader: dict[str, Any]) -> None:
+    sheet, _ = make_sheet(picture(), Settings(colors=2, kind="drawing"))
+    assert written(sheet) == "AB7" and len(np.unique(sheet.labels)) == 2
+
+
+def test_words_on_one_line_are_told_apart() -> None:
+    sheet, _ = make_sheet(picture(), Settings(letters=False, kind="drawing"))
+    x = dict(zip("goteam", (0.1, 0.18, 0.36, 0.44, 0.52, 0.6), strict=True))
+    first = tuple(np.array([v, 0.4, 0.03, 0.05, 0, 0]) for v in x.values())
+    second = tuple(np.array([v, 0.6, 0.03, 0.05, 0, 0]) for v in (0.1, 0.18))
+    none, blank = np.array([0.95, 0, 0]), np.zeros((4, 4), bool)
+    lines = [text.Line("goteam", first, none, blank), text.Line("66", second, none, blank)]
+    assert written(with_writing(sheet, lines)) == "GO TEAM 66"
+
+
+def test_the_guide_sends_nobody_to_the_tools_for_a_letter() -> None:
+    letter, square = (
+        steps([Layer(s, 0.5, 0.5, 0.1, 0.1, 0)])[0] for s in ("letter-t", "square-full")
+    )
+    assert letter.place.startswith("Type") and square.place == "Tools, row 11, place 1"
+
+
+def test_a_part_with_a_covered_letter_is_not_redrawn(reader: dict[str, Any]) -> None:
+    layers = draw_emblem(picture(), Settings(effort="warm")).layers
+    layers.append(Layer("full-circle", 0.37, 0.5, 0.1, 0.1, 0))
+    with pytest.raises(ValueError, match="under another shape"):
+        redraw(layers, look_at(picture(), Settings()).sheet, Spot(0.5, 0.5, 0.2))
+
+
+def test_writing_drawn_with_other_shapes_is_redrawn_as_such(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    asked: list[bool] = []
+
+    def look(_: Arr, settings: Settings) -> Any:
+        asked.append(settings.letters)
+        return SimpleNamespace(sheet=None)
+
+    monkeypatch.setattr(jobs, "look_at", look)
+    monkeypatch.setattr(jobs, "redraw", lambda layers, *_, **__: layers)
+    for shape in ("full-circle", "letter-a"):
+        part: Any = SimpleNamespace(
+            layers=[Layer(shape, 0.5, 0.5, 0.1, 0.1, 0)], kind="drawing", number=1, seed=0
+        )
+        part.spot = Spot(0.5, 0.5, 0.2)
+        job: Any = SimpleNamespace(picture=picture(), settings=Settings())
+        jobs._part(job, part, lambda *_: None)
+    assert asked == [False, True]
 
 
 def test_one_character_counts_beside_a_word() -> None:
@@ -193,5 +266,5 @@ def test_the_ink_stops_at_the_edge_of_a_sign() -> None:
     line[:, :12] = (221, 221, 221)
     cv2.rectangle(line, (12, 20), (60, 76), (255, 255, 255), -1)
     cv2.rectangle(line, (120, 20), (260, 76), (255, 255, 255), -1)
-    ink = text._ink(line)
+    ((ink, _),) = text._inks(line, 2)
     assert not ink[:, :10].any() and ink[40, 40] and ink[40, 200]

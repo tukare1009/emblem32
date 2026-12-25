@@ -161,6 +161,8 @@ def redraw(
     most = max(most, len(layers))
     last = len(layers) - _lights(layers, sheet)
     layers, lights = layers[:last], layers[last:]
+    if any(v.shape in LETTER_IDS for v in layers):
+        raise ValueError("a letter lies under another shape; move it to the top to redraw a part")
     sheet = _unwritten(sheet)
     size = len(sheet.labels)
     y, x = (np.mgrid[:size, :size] + 0.5) / size
