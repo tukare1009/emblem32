@@ -45,7 +45,7 @@ class Finder:
 
 @pytest.fixture
 def reader(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict[str, Any]:
-    says = {"text": "ab7", "sure": 0.999}
+    says: dict[str, Any] = {"text": "ab7", "sure": 0.999}
     monkeypatch.setattr(text, "model_path", lambda sha, name: tmp_path / name)
     monkeypatch.setattr(text, "_networks", lambda *_: (Finder(), None))
     monkeypatch.setattr(
