@@ -47,4 +47,5 @@ why in [decisions.md](decisions.md), and how it is judged in
 3. Place one emblem in the game by hand from its guide, and correct whatever is off.
 4. Find eyes that touch other lines.
 5. Flat drawings of animals from photos. Today they are patches of light, not a head, a leg and a
-   shell. A network that finds parts is being tried; it is not in the tool.
+   shell. A network that finds parts resembled the photo more, but lost a blind trial as the cleaner
+   emblem; see [decisions.md](decisions.md).
